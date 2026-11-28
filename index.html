@@ -305,10 +305,11 @@
                         </div>
                         <div class="pt-3 border-t border-slate-800 space-y-2">
                             <label class="block text-[11px] font-bold uppercase accent-text">Load Data Simulasi:</label>
-                            <div class="grid grid-cols-3 gap-2">
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                                 <button type="button" onclick="loadPresetPairs(16)" class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 rounded-xl text-xs border border-slate-700">16 Pasang</button>
                                 <button type="button" onclick="loadPresetPairs(32)" class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 rounded-xl text-xs border border-slate-700">32 Pasang</button>
                                 <button type="button" onclick="loadPresetPairs(64)" class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 rounded-xl text-xs border border-slate-700">64 Pasang</button>
+                                <button type="button" onclick="loadPresetPairs(128)" class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 rounded-xl text-xs border border-slate-700">128 Pasang</button>
                             </div>
                         </div>
                     </div>
@@ -1173,6 +1174,7 @@
                     <div class="flex items-center gap-1"><input type="number" id="s3-p1" value="0" class="w-full bg-slate-900 border border-slate-700 rounded text-center py-1 font-mono text-white"><span>-</span><input type="number" id="s3-p2" value="0" class="w-full bg-slate-900 border border-slate-700 rounded text-center py-1 font-mono text-white"></div>
                 </div>
             </div>
+            <button type="button" onclick="saveTemporaryScore()" class="w-full bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 font-bold py-2 rounded-xl text-xs"><i class="ph-bold ph-floppy-disk mr-1"></i> Simpan Skor Sementara</button>
             <div class="grid grid-cols-2 gap-2">
                 <button type="button" onclick="saveScoreAndWinner(1, 'NORMAL')" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs">Menang Skor: Team 1</button>
                 <button type="button" onclick="saveScoreAndWinner(2, 'NORMAL')" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs">Menang Skor: Team 2</button>
@@ -2639,18 +2641,27 @@
 
             const hSel = document.getElementById('bulkAutoHour');
             const mSel = document.getElementById('bulkAutoMinute');
-            if (hSel && hSel.options.length === 0) {
+            const endHSel = document.getElementById('bulkAutoEndHour');
+            const endMSel = document.getElementById('bulkAutoEndMinute');
+            [hSel, endHSel].forEach((sel) => {
+                // Dropdown batas waktu sudah memiliki opsi kosong (--), jadi isi angka
+                // ketika isinya baru placeholder. Dropdown waktu mulai tetap seperti semula.
+                if (!sel || (sel === endHSel ? sel.options.length > 1 : sel.options.length > 0)) return;
+                if (sel === endHSel) sel.innerHTML = '<option value="">--</option>';
                 for (let h = 0; h <= 23; h++) {
                     const hh = String(h).padStart(2, '0');
-                    hSel.innerHTML += `<option value="${hh}" ${hh === '08' ? 'selected' : ''}>${hh}</option>`;
+                    sel.innerHTML += `<option value="${hh}" ${sel === hSel && hh === '08' ? 'selected' : ''}>${hh}</option>`;
                 }
-            }
-            if (mSel && mSel.options.length === 0) {
+            });
+            [mSel, endMSel].forEach((sel) => {
+                // Sama untuk menit: pertahankan placeholder opsional lalu tambahkan 00-59.
+                if (!sel || (sel === endMSel ? sel.options.length > 1 : sel.options.length > 0)) return;
+                if (sel === endMSel) sel.innerHTML = '<option value="">--</option>';
                 for (let m = 0; m <= 59; m++) {
                     const mm = String(m).padStart(2, '0');
-                    mSel.innerHTML += `<option value="${mm}" ${mm === '00' ? 'selected' : ''}>${mm}</option>`;
+                    sel.innerHTML += `<option value="${mm}" ${sel === mSel && mm === '00' ? 'selected' : ''}>${mm}</option>`;
                 }
-            }
+            });
 
             const vSel = document.getElementById('bulkAutoVenue');
             if (vSel) {
@@ -2706,14 +2717,14 @@
             return { date: `${newY}-${newMo}-${newD}`, time: `${newH}:${newM}` };
         }
 
-        function finalizeBulkScheduleUpdate(updatedCount, messagePrefix) {
+        function finalizeBulkScheduleUpdate(updatedCount, messagePrefix, extraMessage = '') {
             saveAllToStorage();
             renderKnockoutBracket();
             renderOOPTable();
             if (typeof renderLiveReport === 'function') renderLiveReport();
             syncLiveStateToSheets();
             closeBulkScheduleModal();
-            alert(`${messagePrefix}: ${updatedCount} pertandingan berhasil diperbarui dan disinkronkan!`);
+            alert(`${messagePrefix}: ${updatedCount} pertandingan berhasil diperbarui dan disinkronkan!${extraMessage}`);
         }
 
         // 1. GENERATOR JADWAL GELOMBANG OTOMATIS
@@ -2725,13 +2736,25 @@
             const startDate = document.getElementById('bulkAutoDate').value;
             const startHour = document.getElementById('bulkAutoHour').value || '08';
             const startMin = document.getElementById('bulkAutoMinute').value || '00';
-            const parallelCourts = Math.max(1, parseInt(document.getElementById('bulkAutoCourts').value, 10) || 4);
+            const parallelCourts = Math.max(1, Math.min(12, parseInt(document.getElementById('bulkAutoCourts').value, 10) || 4));
             const intervalMin = Math.max(5, parseInt(document.getElementById('bulkAutoInterval').value, 10) || 30);
             const venue = document.getElementById('bulkAutoVenue').value || getDefaultVenueName();
             const skipExisting = document.getElementById('bulkAutoSkipExisting').checked;
             const skipFinished = document.getElementById('bulkAutoSkipFinished').checked;
+            const endHour = document.getElementById('bulkAutoEndHour')?.value || '';
+            const endMin = document.getElementById('bulkAutoEndMinute')?.value || '';
+            if (Boolean(endHour) !== Boolean(endMin)) {
+                return alert('Isi Jam dan Menit pada Batas Jam Selesai, atau kosongkan keduanya.');
+            }
+            const hasMaxEndTime = Boolean(endHour && endMin);
 
             if (!startDate) return alert('Pilih tanggal mulai terlebih dahulu!');
+
+            const startMinutes = Number(startHour) * 60 + Number(startMin);
+            const endMinutes = hasMaxEndTime ? Number(endHour) * 60 + Number(endMin) : null;
+            if (hasMaxEndTime && endMinutes <= startMinutes) {
+                return alert('Batas Jam Selesai harus lebih akhir daripada Jam Mulai pada hari yang sama.');
+            }
 
             const queue = [];
             targetClasses.forEach(cls => {
@@ -2750,19 +2773,38 @@
 
             if (queue.length === 0) return alert('Tidak ada pertandingan yang memenuhi filter pada kelas terpilih (pastikan bagan sudah di-generate).');
 
-            queue.sort((a, b) => a.rIdx - b.rIdx || a.match.nr - b.match.nr);
+            queue.sort((a, b) => a.rIdx - b.rIdx || a.match.nr - b.match.nr || a.cls.localeCompare(b.cls));
 
-            const startTimeStr = `${startHour}:${startMin}`;
-            queue.forEach((item, idx) => {
+            let schedulableCount = queue.length;
+            if (hasMaxEndTime) {
+                const availableWaves = Math.floor((endMinutes - startMinutes) / intervalMin);
+                schedulableCount = Math.min(queue.length, availableWaves * parallelCourts);
+                if (schedulableCount < 1) {
+                    return alert('Rentang Jam Mulai sampai Batas Jam Selesai belum cukup untuk 1 gelombang pertandingan. Periksa durasi per gelombang.');
+                }
+            }
+
+            const scheduledQueue = queue.slice(0, schedulableCount);
+            if (hasMaxEndTime) {
+                queue.slice(schedulableCount).forEach(item => {
+                    item.match.oopDate = '';
+                    item.match.oopTime = '';
+                });
+            }
+            scheduledQueue.forEach((item, idx) => {
                 const waveIndex = Math.floor(idx / parallelCourts);
-                const shifted = addMinutesToDateAndTime(startDate, startTimeStr, waveIndex * intervalMin);
+                const shifted = addMinutesToDateAndTime(startDate, startHour + ':' + startMin, waveIndex * intervalMin);
                 item.match.oopDate = shifted.date;
                 item.match.oopTime = shifted.time;
                 item.match.oopVenue = venue;
             });
 
             document.getElementById('oopFilterDate').value = startDate;
-            finalizeBulkScheduleUpdate(queue.length, 'Auto-Generator Gelombang Selesai');
+            const unscheduledCount = queue.length - scheduledQueue.length;
+            const detail = hasMaxEndTime
+                ? `\nBatas selesai ${endHour}:${endMin}. ${unscheduledCount} pertandingan tersisa tidak diubah jadwalnya (belum terjadwal untuk sesi/hari berikutnya).`
+                : '';
+            finalizeBulkScheduleUpdate(scheduledQueue.length, 'Auto-Generator Gelombang Selesai', detail);
         }
 
         // 2. GESER WAKTU MASSAL (DELAY ADJUSTER)
@@ -3379,6 +3421,35 @@
             courtAssignments[courtNum] = slot;
             if (promotedMatch) announceMatchTts(promotedCls, promotedMatch, courtNum);
             saveAllToStorage(); renderKnockoutBracket(); renderLiveReport(); syncLiveStateToSheets();
+        }
+
+        function saveTemporaryScore() {
+            if (!activeMatchRef) return;
+            const { cls, rIdx, mIdx } = activeMatchRef;
+            const match = knockoutBracketData[cls]?.rounds[rIdx]?.matches[mIdx];
+            if (!match) return;
+            if (!match.player1 || !match.player2) return alert('Kedua pasangan harus terisi terlebih dahulu!');
+
+            // Simpan angka skor sementara tanpa menetapkan pemenang atau menyelesaikan pertandingan.
+            match.s1_p1 = parseInt(document.getElementById('s1-p1').value) || 0;
+            match.s1_p2 = parseInt(document.getElementById('s1-p2').value) || 0;
+            match.s2_p1 = parseInt(document.getElementById('s2-p1').value) || 0;
+            match.s2_p2 = parseInt(document.getElementById('s2-p2').value) || 0;
+            match.s3_p1 = parseInt(document.getElementById('s3-p1').value) || 0;
+            match.s3_p2 = parseInt(document.getElementById('s3-p2').value) || 0;
+            match.umpire = document.getElementById('modal-umpire').value.trim() || match.umpire || '';
+            match.linesmen = [
+                document.getElementById('modal-linesman-1').value.trim(),
+                document.getElementById('modal-linesman-2').value.trim(),
+                document.getElementById('modal-linesman-3').value.trim(),
+                document.getElementById('modal-linesman-4').value.trim()
+            ];
+
+            saveAllToStorage();
+            renderKnockoutBracket();
+            renderLiveReport();
+            syncLiveStateToSheets();
+            alert('Skor sementara berhasil disimpan. Pertandingan belum dinyatakan selesai dan pemenang belum ditetapkan.');
         }
 
         function saveScoreAndWinner(wNum, winType) {
@@ -6364,7 +6435,7 @@
 
             <!-- TAB 1: AUTO-GENERATOR GELOMBANG -->
             <div id="bulkPanel-auto" class="space-y-4">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950 border border-slate-800 rounded-xl p-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-950 border border-slate-800 rounded-xl p-4">
                     <div>
                         <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Filter Babak</label>
                         <select id="bulkAutoRoundFilter" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white font-bold">
@@ -6389,6 +6460,15 @@
                             <span class="text-slate-400 font-black">:</span>
                             <select id="bulkAutoMinute" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white font-mono font-bold text-center"></select>
                         </div>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Batas Jam Selesai (Opsional)</label>
+                        <div class="flex items-center gap-1">
+                            <select id="bulkAutoEndHour" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white font-mono font-bold text-center"><option value="">--</option></select>
+                            <span class="text-slate-400 font-black">:</span>
+                            <select id="bulkAutoEndMinute" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white font-mono font-bold text-center"><option value="">--</option></select>
+                        </div>
+                        <span class="text-[9px] text-slate-500 block mt-1">Kosongkan keduanya untuk menjadwalkan semua partai.</span>
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Jumlah Lapangan Paralel</label>

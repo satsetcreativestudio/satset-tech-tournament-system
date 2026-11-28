@@ -837,6 +837,32 @@
             return tournamentData.venueLocation || 'GOR Utama';
         }
 
+        function splitPubTeamScores(rawScore, isT1Win = false, isT2Win = false) {
+            const raw = String(rawScore || '').trim();
+            if (!raw || raw === '-') return { t1: '-', t2: '-' };
+            if (/^wo$/i.test(raw)) {
+                return { t1: isT1Win ? 'WO' : '-', t2: isT2Win ? 'WO' : '-' };
+            }
+            const tokens = raw.split(/[,/]+/).map(s => s.trim()).filter(Boolean);
+            const p1Scores = [];
+            const p2Scores = [];
+            tokens.forEach(tok => {
+                const cleaned = tok.replace(/\(.*?\)/g, '').trim();
+                const m = cleaned.match(/^(\d+)\s*[-:]\s*(\d+)$/);
+                if (m) {
+                    p1Scores.push(m[1]);
+                    p2Scores.push(m[2]);
+                }
+            });
+            if (p1Scores.length > 0) {
+                return { t1: p1Scores.join('/'), t2: p2Scores.join('/') };
+            }
+            if (/wo/i.test(raw)) {
+                return { t1: isT1Win ? 'WO' : '-', t2: isT2Win ? 'WO' : '-' };
+            }
+            return { t1: '-', t2: '-' };
+        }
+
         function renderPublicCourts() {
             const grid = document.getElementById('publicCourtsGrid');
             const courts = tournamentData.courts || [];
@@ -868,7 +894,7 @@
                 ` : '';
 
                 if (isLive) {
-                    const sets = String(c.score || '0-0').split('/').map(s => s.trim());
+                    const pairScores = splitPubTeamScores(c.score || '0-0 / 0-0');
                     const liveDatePart = c.oopDate ? formatShortPubDayDate(c.oopDate) : '';
                     const liveTimePart = c.oopTime ? formatPubTime(c.oopTime) : '';
                     const liveSchedLabel = (liveDatePart || liveTimePart) ? `${liveDatePart}${liveDatePart && liveTimePart ? ' • ' : ''}${liveTimePart}` : '';
@@ -889,18 +915,14 @@
                                     ${liveSchedLabel ? `<div class="inline-flex items-center gap-1 bg-sky-500/15 text-sky-300 border border-sky-500/30 px-2 py-0.5 rounded-md text-[10px] font-bold max-w-full overflow-hidden"><i class="ph-bold ph-calendar-blank text-[11px] accent-text shrink-0"></i><span class="truncate">${escapeHtml(liveSchedLabel)}</span></div>` : ''}
                                 </div>
                                 <div class="space-y-2.5 my-1">
-                                    <div class="bg-slate-950 border border-slate-800/80 rounded-xl p-2.5 flex items-center justify-between gap-2">
-                                        <span class="text-xs sm:text-sm font-extrabold text-white leading-snug">${escapeHtml(c.team1)}</span>
+                                    <div class="bg-slate-950 border border-slate-800/80 rounded-xl p-2.5 flex items-center justify-between gap-2.5">
+                                        <span class="text-xs sm:text-sm font-extrabold text-white leading-snug min-w-0 break-words">${escapeHtml(c.team1)}</span>
+                                        <span class="text-xs sm:text-sm font-mono font-black accent-text bg-slate-900 border border-[#ccff00]/35 px-2.5 py-1 rounded-lg shrink-0">${escapeHtml(pairScores.t1)}</span>
                                     </div>
                                     <div class="text-center text-[10px] font-black text-slate-500 tracking-widest">VS</div>
-                                    <div class="bg-slate-950 border border-slate-800/80 rounded-xl p-2.5 flex items-center justify-between gap-2">
-                                        <span class="text-xs sm:text-sm font-extrabold text-white leading-snug">${escapeHtml(c.team2)}</span>
-                                    </div>
-                                </div>
-                                <div class="mt-4 pt-2.5 border-t border-slate-800 flex items-center justify-between">
-                                    <span class="text-[10px] uppercase font-bold text-slate-400">Skor Set</span>
-                                    <div class="flex gap-1.5">
-                                        ${sets.map(st => `<span class="bg-slate-950 border border-[#ccff00]/40 accent-text font-mono font-black text-xs px-2.5 py-1 rounded-lg">${escapeHtml(st)}</span>`).join('')}
+                                    <div class="bg-slate-950 border border-slate-800/80 rounded-xl p-2.5 flex items-center justify-between gap-2.5">
+                                        <span class="text-xs sm:text-sm font-extrabold text-white leading-snug min-w-0 break-words">${escapeHtml(c.team2)}</span>
+                                        <span class="text-xs sm:text-sm font-mono font-black accent-text bg-slate-900 border border-[#ccff00]/35 px-2.5 py-1 rounded-lg shrink-0">${escapeHtml(pairScores.t2)}</span>
                                     </div>
                                 </div>
                             </div>
@@ -1015,6 +1037,7 @@
             grid.innerHTML = podiumHtml + list.map(r => {
                 const isT1Win = r.winner && r.team1 && r.winner.split('(')[0].trim() === r.team1.split('(')[0].trim();
                 const isT2Win = r.winner && r.team2 && r.winner.split('(')[0].trim() === r.team2.split('(')[0].trim();
+                const pairScores = splitPubTeamScores(r.score, isT1Win, isT2Win);
                 return `
                     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5 shadow-lg">
                         <div class="flex items-center justify-between text-[11px] border-b border-slate-800 pb-2">
@@ -1027,19 +1050,16 @@
                             </span>
                         </div>
                         <div class="space-y-1.5">
-                            <div class="flex items-center justify-between p-2 rounded-xl ${isT1Win ? 'bg-[#3b4716]/70 border border-[#ccff00]/40 text-white font-extrabold' : 'bg-slate-950 text-slate-400'}">
-                                <span class="text-xs truncate pr-2">${isT1Win ? '🏆 ' : ''}${escapeHtml(r.team1)}</span>
-                                ${isT1Win ? '<span class="text-[10px] accent-text font-black shrink-0">WIN</span>' : ''}
+                            <div class="flex items-center justify-between gap-2 p-2 rounded-xl ${isT1Win ? 'bg-[#3b4716]/70 border border-[#ccff00]/40 text-white font-extrabold' : 'bg-slate-950 text-slate-400'}">
+                                <span class="text-xs truncate min-w-0">${isT1Win ? '🏆 ' : ''}${escapeHtml(r.team1)}</span>
+                                <span class="text-xs font-mono font-bold shrink-0 ${isT1Win ? 'accent-text' : 'text-slate-300'}">${escapeHtml(pairScores.t1)}</span>
                             </div>
-                            <div class="flex items-center justify-between p-2 rounded-xl ${isT2Win ? 'bg-[#3b4716]/70 border border-[#ccff00]/40 text-white font-extrabold' : 'bg-slate-950 text-slate-400'}">
-                                <span class="text-xs truncate pr-2">${isT2Win ? '🏆 ' : ''}${escapeHtml(r.team2)}</span>
-                                ${isT2Win ? '<span class="text-[10px] accent-text font-black shrink-0">WIN</span>' : ''}
+                            <div class="flex items-center justify-between gap-2 p-2 rounded-xl ${isT2Win ? 'bg-[#3b4716]/70 border border-[#ccff00]/40 text-white font-extrabold' : 'bg-slate-950 text-slate-400'}">
+                                <span class="text-xs truncate min-w-0">${isT2Win ? '🏆 ' : ''}${escapeHtml(r.team2)}</span>
+                                <span class="text-xs font-mono font-bold shrink-0 ${isT2Win ? 'accent-text' : 'text-slate-300'}">${escapeHtml(pairScores.t2)}</span>
                             </div>
                         </div>
-                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80 text-[11px]">
-                            <span class="text-slate-400">Skor Akhir: <strong class="accent-text font-mono">${escapeHtml(r.score)}</strong></span>
-                            ${r.officials ? `<span class="text-[10px] text-slate-500 truncate max-w-[230px]">${escapeHtml(r.officials)}</span>` : ''}
-                        </div>
+                        ${r.officials ? `<div class="flex items-center justify-end pt-1.5 border-t border-slate-800/80 text-[10px] text-slate-500"><span class="truncate">${escapeHtml(r.officials)}</span></div>` : ''}
                     </div>
                 `;
             }).join('');
