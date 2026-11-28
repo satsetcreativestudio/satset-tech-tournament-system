@@ -2422,53 +2422,121 @@
             if (m) m.classList.toggle('hidden');
         }
 
+        function triggerCanvasPngDownload(canvas, filename) {
+            return new Promise((resolve) => {
+                if (canvas.toBlob) {
+                    canvas.toBlob((blob) => {
+                        if (!blob) {
+                            const fallbackLink = document.createElement('a');
+                            fallbackLink.download = filename;
+                            fallbackLink.href = canvas.toDataURL('image/png');
+                            document.body.appendChild(fallbackLink);
+                            fallbackLink.click();
+                            fallbackLink.remove();
+                            resolve();
+                            return;
+                        }
+                        const blobUrl = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.download = filename;
+                        link.href = blobUrl;
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                        setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+                        resolve();
+                    }, 'image/png');
+                } else {
+                    const link = document.createElement('a');
+                    link.download = filename;
+                    link.href = canvas.toDataURL('image/png');
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                    resolve();
+                }
+            });
+        }
+
         async function exportBracketPNG(parts = 1) {
             const menu = document.getElementById('pngSplitMenu');
             if (menu) menu.classList.add('hidden');
+            if (!knockoutBracketData[activeCategory]) {
+                return alert('Bagan belum digenerate!');
+            }
             const wrapper = document.getElementById('bracketCaptureWrapper');
             if (!wrapper) return;
-            const fullCanvas = await html2canvas(wrapper, { backgroundColor: '#0b0f17', scale: 2 });
-            if (parts <= 1) {
-                const link = document.createElement('a');
-                link.download = `BAGAN_${activeCategory.replace(/\s+/g, '_')}_FULL.png`;
-                link.href = fullCanvas.toDataURL('image/png');
-                link.click();
-                return;
+            if (typeof html2canvas === 'undefined') {
+                return alert('Library html2canvas belum siap. Pastikan koneksi internet aktif lalu muat ulang halaman.');
             }
-            const headerHeight = 110;
-            const sliceHeight = Math.ceil(fullCanvas.height / parts);
-            for (let i = 0; i < parts; i++) {
-                const sy = i * sliceHeight;
-                const sh = Math.min(sliceHeight, fullCanvas.height - sy);
-                if (sh <= 0) break;
-                const pageCanvas = document.createElement('canvas');
-                pageCanvas.width = fullCanvas.width;
-                pageCanvas.height = sh + headerHeight;
-                const ctx = pageCanvas.getContext('2d');
-                ctx.fillStyle = '#0b0f17';
-                ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-                // Top Brand & Event Header
-                ctx.fillStyle = '#111827';
-                ctx.fillRect(0, 0, pageCanvas.width, headerHeight - 8);
-                ctx.fillStyle = '#ccff00';
-                ctx.fillRect(0, headerHeight - 8, pageCanvas.width, 4);
-                ctx.fillStyle = '#ffffff';
-                ctx.font = 'bold 32px sans-serif';
-                ctx.fillText(`${tournamentMeta.eventName || 'SATSET BADMINTON OPEN'} — ${activeCategory}`, 32, 46);
-                ctx.fillStyle = '#94a3b8';
-                ctx.font = 'bold 22px sans-serif';
-                ctx.fillText(`${getDefaultVenueName()} • ${tournamentMeta.dateRange || ''}`, 32, 82);
-                ctx.fillStyle = '#ccff00';
-                ctx.textAlign = 'right';
-                ctx.fillText(`Halaman ${i + 1} dari ${parts}`, pageCanvas.width - 32, 64);
-                ctx.textAlign = 'left';
+            try {
+                const fullWidth = Math.max(wrapper.scrollWidth, wrapper.offsetWidth);
+                const fullHeight = Math.max(wrapper.scrollHeight, wrapper.offsetHeight);
+                const fullCanvas = await html2canvas(wrapper, {
+                    backgroundColor: '#0b0f17',
+                    scale: 2,
+                    useCORS: true,
+                    width: fullWidth,
+                    height: fullHeight,
+                    windowWidth: fullWidth + 80,
+                    windowHeight: fullHeight + 80,
+                    onclone: (clonedDoc) => {
+                        const accentHex = (tournamentMeta?.themeConfig?.accent) || '#ccff00';
+                        clonedDoc.querySelectorAll('style').forEach(st => {
+                            if (st.textContent && st.textContent.includes('color-mix')) {
+                                st.textContent = st.textContent.replace(/color-mix\([^;{}]+\)/g, 'rgba(204, 255, 0, 0.22)');
+                            }
+                        });
+                        const clonedWrap = clonedDoc.getElementById('bracketCaptureWrapper');
+                        if (clonedWrap) {
+                            clonedWrap.style.overflow = 'visible';
+                            clonedWrap.style.width = fullWidth + 'px';
+                        }
+                        clonedDoc.querySelectorAll('.ts-winner-row').forEach(row => {
+                            row.style.backgroundColor = 'rgba(204, 255, 0, 0.22)';
+                            row.style.borderLeft = `3px solid ${accentHex}`;
+                        });
+                    }
+                });
+                const safeCatName = activeCategory.replace(/\s+/g, '_');
+                if (parts <= 1) {
+                    await triggerCanvasPngDownload(fullCanvas, `BAGAN_${safeCatName}_FULL.png`);
+                    return;
+                }
+                const headerHeight = 110;
+                const sliceHeight = Math.ceil(fullCanvas.height / parts);
+                for (let i = 0; i < parts; i++) {
+                    const sy = i * sliceHeight;
+                    const sh = Math.min(sliceHeight, fullCanvas.height - sy);
+                    if (sh <= 0) break;
+                    const pageCanvas = document.createElement('canvas');
+                    pageCanvas.width = fullCanvas.width;
+                    pageCanvas.height = sh + headerHeight;
+                    const ctx = pageCanvas.getContext('2d');
+                    ctx.fillStyle = '#0b0f17';
+                    ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+                    ctx.fillStyle = '#111827';
+                    ctx.fillRect(0, 0, pageCanvas.width, headerHeight - 8);
+                    ctx.fillStyle = '#ccff00';
+                    ctx.fillRect(0, headerHeight - 8, pageCanvas.width, 4);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 32px sans-serif';
+                    ctx.fillText(`${tournamentMeta.eventName || 'SATSET BADMINTON OPEN'} — ${activeCategory}`, 32, 46);
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.font = 'bold 22px sans-serif';
+                    ctx.fillText(`${getDefaultVenueName()} • ${tournamentMeta.dateRange || ''}`, 32, 82);
+                    ctx.fillStyle = '#ccff00';
+                    ctx.textAlign = 'right';
+                    ctx.fillText(`Halaman ${i + 1} dari ${parts}`, pageCanvas.width - 32, 64);
+                    ctx.textAlign = 'left';
 
-                ctx.drawImage(fullCanvas, 0, sy, fullCanvas.width, sh, 0, headerHeight, fullCanvas.width, sh);
-                const link = document.createElement('a');
-                link.download = `BAGAN_${activeCategory.replace(/\s+/g, '_')}_BAGIAN_${i + 1}_DARI_${parts}.png`;
-                link.href = pageCanvas.toDataURL('image/png');
-                link.click();
-                await new Promise(r => setTimeout(r, 250));
+                    ctx.drawImage(fullCanvas, 0, sy, fullCanvas.width, sh, 0, headerHeight, fullCanvas.width, sh);
+                    await triggerCanvasPngDownload(pageCanvas, `BAGAN_${safeCatName}_BAGIAN_${i + 1}_DARI_${parts}.png`);
+                    await new Promise(r => setTimeout(r, 300));
+                }
+            } catch (err) {
+                console.error('Export PNG error:', err);
+                alert('Gagal mengexport gambar bagan PNG: ' + (err && err.message ? err.message : err));
             }
         }
 
@@ -2985,6 +3053,27 @@
             return 'TBD';
         }
 
+        function getOOPPdfDownloadFilename(selectedDate) {
+            let dateTag = 'Semua_Tanggal';
+            if (selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) {
+                const [y, m, d] = selectedDate.split('-');
+                dateTag = `${d}-${m}-${y}`;
+            } else if (selectedDate) {
+                dateTag = String(selectedDate).trim().replace(/[^a-zA-Z0-9_-]+/g, '_');
+            }
+            const baseName = `OOP_${dateTag}`;
+            let historyMap = {};
+            try {
+                historyMap = JSON.parse(safeGetLocal('satset_oop_pdf_dl_counts_v1', '{}')) || {};
+            } catch (e) {
+                historyMap = {};
+            }
+            const prevCount = parseInt(historyMap[baseName] || '0', 10) || 0;
+            historyMap[baseName] = prevCount + 1;
+            safeSetLocal('satset_oop_pdf_dl_counts_v1', JSON.stringify(historyMap));
+            return prevCount === 0 ? baseName : `${baseName}_${prevCount}`;
+        }
+
         function printOOPSchedule() {
             const selectedDate = document.getElementById('oopFilterDate').value;
             const checkedClasses = Array.from(document.querySelectorAll('.oop-class-chk:checked')).map(cb => cb.value);
@@ -3004,21 +3093,29 @@
             });
             list.sort((a, b) => (a.match.oopTime || '99:99').localeCompare(b.match.oopTime || '99:99') || a.match.nr - b.match.nr);
             const rowsHtml = list.map(i => {
-                const vName = i.match.oopVenue || getDefaultVenueName();
-                let courtLoc = escapeHtml(vName);
-                for (let c = 1; c <= courtCount; c++) {
-                    const slot = normalizeCourtSlot(courtAssignments[c]);
-                    if ((slot.active && slot.active.cls === i.cls && knockoutBracketData[i.cls]?.rounds[slot.active.rIdx]?.matches[slot.active.mIdx]?.nr === i.match.nr) ||
-                        (slot.pending && slot.pending.cls === i.cls && knockoutBracketData[i.cls]?.rounds[slot.pending.rIdx]?.matches[slot.pending.mIdx]?.nr === i.match.nr)) {
-                        courtLoc = `<strong>Court ${c}</strong> • ${escapeHtml(vName)}`;
-                        break;
-                    }
-                }
                 const timeCell = selectedDate
                     ? `<strong>${escapeHtml(i.match.oopTime || '-')}</strong>`
                     : `${i.match.oopDate ? escapeHtml(formatShortIndoDayDate(i.match.oopDate)) + '<br>' : ''}<strong>${escapeHtml(i.match.oopTime || '-')}</strong>`;
-                return `<tr><td>${timeCell}</td><td>${courtLoc}</td><td>${escapeHtml(i.cls)}</td><td><strong>#${i.match.nr}</strong> ${escapeHtml(i.match.roundLabel)}</td><td>${i.t1}</td><td>${i.t2}</td></tr>`;
+                return `<tr><td>${timeCell}</td><td>${escapeHtml(i.cls)}</td><td><strong>#${i.match.nr}</strong></td><td>${escapeHtml(i.match.roundLabel || '-')}</td><td>${i.t1}</td><td>${i.t2}</td></tr>`;
             }).join('');
+
+            const refName = (tournamentMeta.refereeName || '').trim();
+            const footNote = (tournamentMeta.pdfFooterNote || '').trim();
+            const oopFooterHtml = (refName || footNote) ? `
+                <div style="margin-top:8px; border-top:1.5px solid #000; padding-top:5px; font-size:8.5px; color:#111;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px;">
+                        <div style="max-width:65%; line-height:1.35;">
+                            ${footNote ? `<strong>Catatan Resmi Panitia:</strong> <em>${escapeHtml(footNote)}</em>` : ''}
+                        </div>
+                        ${refName ? `
+                        <div style="text-align:center; min-width:170px;">
+                            <div style="font-size:8px; color:#444;">Referee / Koordinator Pertandingan</div>
+                            <div style="height:26px;"></div>
+                            <div style="border-top:1px solid #000; padding-top:2px; font-weight:bold;">${escapeHtml(refName)}</div>
+                        </div>` : ''}
+                    </div>
+                </div>` : '';
+
             const pz = document.getElementById('printZone');
             pz.innerHTML = `<div style="font-family: Arial, sans-serif; color: #000; padding: 8px;">
                 <div style="display:flex; justify-content:space-between; border-bottom:2px solid #000; padding-bottom:6px; margin-bottom:10px;">
@@ -3027,18 +3124,30 @@
                         <p style="margin:3px 0 0; font-size:12px;"><strong>Matches of ${escapeHtml(selectedDate ? formatIndoDayDate(selectedDate) : 'All Dates')}</strong></p>
                     </div>
                     <div style="text-align:right; font-size:10px; line-height:1.3;">
-                        <div><strong>Date:</strong> ${escapeHtml(tournamentMeta.dateRange)}</div>
                         <div><strong>Venue:</strong> ${escapeHtml(getDefaultVenueName())}</div>
-                            <div><strong>City, Country:</strong> ${escapeHtml(tournamentMeta.city)}</div>
+                        <div><strong>City, Country:</strong> ${escapeHtml(tournamentMeta.city)}</div>
                     </div>
                 </div>
                 <table class="pbsi-print">
-                    <thead><tr><th style="width:${selectedDate ? '65px' : '105px'};">${selectedDate ? 'Time' : 'Day & Time'}</th><th style="width:135px;">Court / Venue</th><th style="width:105px;">Event</th><th style="width:80px;">Nr Round</th><th>Team 1</th><th>Team 2</th></tr></thead>
-                    <tbody>${rowsHtml || '<tr><td colspan="5">Belum ada jadwal.</td></tr>'}</tbody>
+                    <thead><tr><th style="width:${selectedDate ? '65px' : '105px'};">${selectedDate ? 'Time' : 'Day & Time'}</th><th style="width:110px;">Kategori</th><th style="width:52px;">Nr</th><th style="width:85px;">Round</th><th>Team 1</th><th>Team 2</th></tr></thead>
+                    <tbody>${rowsHtml || '<tr><td colspan="6">Belum ada jadwal.</td></tr>'}</tbody>
                 </table>
-                ${getPdfOfficialFooterHtml(new Date().toLocaleString('id-ID'), `${escapeHtml(tournamentMeta.city)} • Order of Play`)}
+                ${oopFooterHtml}
             </div>`;
-            pz.classList.remove('hidden'); window.print(); pz.classList.add('hidden');
+
+            const prevTitle = document.title;
+            const downloadFilename = getOOPPdfDownloadFilename(selectedDate);
+            document.title = downloadFilename;
+            const restoreTitle = () => {
+                document.title = prevTitle;
+                window.removeEventListener('afterprint', restoreTitle);
+            };
+            window.addEventListener('afterprint', restoreTitle);
+
+            pz.classList.remove('hidden');
+            window.print();
+            pz.classList.add('hidden');
+            setTimeout(restoreTitle, 1000);
         }
 
         function updateModalDayPreview() {
