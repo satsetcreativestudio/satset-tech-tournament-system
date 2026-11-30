@@ -283,6 +283,7 @@
                                     <th class="p-2.5">Durasi</th>
                                     <th class="p-2.5">Shuttlecock</th>
                                     <th class="p-2.5">Skor & Pemenang</th>
+                                    <th class="p-2.5 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody id="matchDurationAuditBody" class="divide-y divide-slate-800"></tbody>
@@ -1608,7 +1609,11 @@
         window.addEventListener('DOMContentLoaded', function() {
             checkAuth();
             classesList.forEach(c => { if (!participantsData[c]) participantsData[c] = []; normalizeClassSeeds(c); if (!knockoutBracketData[c]) knockoutBracketData[c] = null; });
-            document.getElementById('courtCountSelect').value = courtCount;
+            const ccInitSel = document.getElementById('courtCountSelect');
+            if (ccInitSel) {
+                ccInitSel.value = String(courtCount);
+                if (typeof ccInitSel._stSyncLabel === 'function') ccInitSel._stSyncLabel();
+            }
             document.getElementById('setEventName').value = tournamentMeta.eventName;
             renderCourtVenueInputs();
             document.getElementById('setCity').value = tournamentMeta.city;
@@ -1856,12 +1861,53 @@
                     if (data.refereeName !== undefined) tournamentMeta.refereeName = data.refereeName;
                     if (data.pdfFooterNote !== undefined) tournamentMeta.pdfFooterNote = data.pdfFooterNote;
                     populateAdvancedCards11To14UI();
+                    if (Array.isArray(data.courts) && data.courts.length >= 1 && data.courts.length <= 12) {
+                        courtCount = data.courts.length;
+                        const ccPullSel = document.getElementById('courtCountSelect');
+                        if (ccPullSel) {
+                            ccPullSel.value = String(courtCount);
+                            if (typeof ccPullSel._stSyncLabel === 'function') ccPullSel._stSyncLabel();
+                        }
+                        renderCourtVenueInputs();
+                    }
+                    if (Array.isArray(data.results)) {
+                        completedMatchesResults = data.results.map((r, idx) => {
+                            const cls = String(r.className || r.kelas || '').trim();
+                            const rawNr = String(r.matchNr || r.noPartai || '').trim();
+                            const matchNr = rawNr ? (rawNr.startsWith('#') ? rawNr : '#' + rawNr) : '';
+                            const durMin = (r.durationMinutes !== undefined && r.durationMinutes !== null && r.durationMinutes !== '')
+                                ? Number(r.durationMinutes)
+                                : null;
+                            const durLabel = r.durationLabel || (durMin && !isNaN(durMin) ? `${durMin} mnt` : '-');
+                            const scVal = (r.shuttlecock !== undefined && r.shuttlecock !== null && r.shuttlecock !== '')
+                                ? r.shuttlecock
+                                : null;
+                            return {
+                                resultId: r.resultId || `${cls}_M${rawNr.replace(/^#/, '') || idx}`,
+                                finishedAt: r.finishedAt || '',
+                                className: cls,
+                                matchNr,
+                                roundLabel: r.roundLabel || '',
+                                team1: r.team1 || '',
+                                team2: r.team2 || '',
+                                score: r.score || '',
+                                winner: r.winner || '',
+                                winNote: r.winNote || '',
+                                officials: r.officials || '',
+                                startedTime: r.startedTime || '-',
+                                finishedTime: r.finishedTime || '-',
+                                durationMinutes: durMin,
+                                durationLabel: durLabel,
+                                shuttlecock: scVal
+                            };
+                        });
+                    }
                     if (data.classes && data.classes.length > 0) {
                         classesList = [...data.classes];
                         data.classes.forEach(c => { participantsData[c] = data.participants[c] || []; });
                         if (!classesList.includes(activeCategory)) activeCategory = classesList[0];
                     }
-                    saveAllToStorage(); renderClassDropdown(); setCategory(activeCategory); updateSyncBadgeUI('Data Ditarik', true);
+                    saveAllToStorage(); renderClassDropdown(); setCategory(activeCategory); renderMatchDurationAuditLog(); updateSyncBadgeUI('Data Ditarik', true);
                     alert('Data berhasil ditarik dari Google Sheets!');
                 }
             } catch (err) { updateSyncBadgeUI('Gagal Tarik', false); alert('Gagal terhubung ke Web App URL.'); }
@@ -1940,7 +1986,21 @@
             updateDashboardCounts(); renderParticipants(); renderKnockoutBracket(); renderLiveReport(); renderIDCards();
         }
 
-        function changeCourtCount(count) { courtCount = parseInt(count); saveAllToStorage(); renderCourtVenueInputs(); updateDashboardCounts(); renderLiveReport(); if (typeof populateManualCallDropdowns === 'function' && document.getElementById('callManualCourtSelect')) populateManualCallDropdowns(); syncLiveStateToSheets(); }
+        function changeCourtCount(count) {
+            const parsed = Math.max(1, Math.min(12, parseInt(count, 10) || 4));
+            courtCount = parsed;
+            const ccSel = document.getElementById('courtCountSelect');
+            if (ccSel) {
+                ccSel.value = String(parsed);
+                if (typeof ccSel._stSyncLabel === 'function') ccSel._stSyncLabel();
+            }
+            saveAllToStorage();
+            renderCourtVenueInputs();
+            updateDashboardCounts();
+            renderLiveReport();
+            if (typeof populateManualCallDropdowns === 'function' && document.getElementById('callManualCourtSelect')) populateManualCallDropdowns();
+            syncLiveStateToSheets();
+        }
 
         function switchTab(tabId) {
             toggleMobileSidebar(false);
@@ -4255,19 +4315,32 @@
                 .map(v => String(v === null || v === undefined ? '' : v).toLowerCase()).join(' ').includes(q));
         }
 
+        function deleteAuditLogEntry(resultId) {
+            const idx = (completedMatchesResults || []).findIndex(r => String(r.resultId) === String(resultId));
+            if (idx < 0) return;
+            const item = completedMatchesResults[idx];
+            if (!confirm(`Hapus riwayat ${item.className} ${item.matchNr} dari Log Audit & sinkronkan ke Google Sheets?`)) return;
+            completedMatchesResults.splice(idx, 1);
+            saveAllToStorage();
+            renderMatchDurationAuditLog();
+            syncLiveStateToSheets();
+        }
+
         function renderMatchDurationAuditLog() {
             const tbody = document.getElementById('matchDurationAuditBody');
             if (!tbody) return;
             if (!completedMatchesResults || completedMatchesResults.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-slate-500">Belum ada riwayat pertandingan selesai.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-slate-500">Belum ada riwayat pertandingan selesai.</td></tr>';
                 return;
             }
             const rows = getFilteredAuditResults();
             if (rows.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-slate-500">Tidak ada data yang cocok dengan pencarian.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-slate-500">Tidak ada data yang cocok dengan pencarian.</td></tr>';
                 return;
             }
-            tbody.innerHTML = rows.map(r => `
+            tbody.innerHTML = rows.map((r, i) => {
+                const rid = r.resultId || `${r.className || ''}_${r.matchNr || i}`;
+                return `
                 <tr class="hover:bg-slate-800/40">
                     <td class="p-2.5"><span class="accent-text font-extrabold">${escapeHtml(r.className)}</span> <span class="font-mono text-slate-400">${escapeHtml(r.matchNr)}</span></td>
                     <td class="p-2.5 text-slate-200">${escapeHtml(r.team1)} <span class="text-slate-500">vs</span> ${escapeHtml(r.team2)}</td>
@@ -4276,8 +4349,9 @@
                     <td class="p-2.5"><span class="bg-sky-500/15 text-sky-300 border border-sky-500/30 px-2 py-0.5 rounded font-mono font-bold text-[11px]">${escapeHtml(r.durationLabel || '-')}</span></td>
                     <td class="p-2.5 font-mono text-slate-300">${(r.shuttlecock !== undefined && r.shuttlecock !== null && r.shuttlecock !== '') ? escapeHtml(String(r.shuttlecock)) : '-'}</td>
                     <td class="p-2.5"><span class="font-bold text-emerald-400">${escapeHtml(r.winner)}</span> <span class="font-mono text-slate-400">(${escapeHtml(r.score)})</span></td>
-                </tr>
-            `).join('');
+                    <td class="p-2.5 text-right"><button type="button" onclick="deleteAuditLogEntry('${escapeHtml(String(rid))}')" title="Hapus dari Log Audit" class="text-red-400 hover:text-red-300 p-1 rounded hover:bg-red-500/10 transition"><i class="ph-bold ph-trash"></i></button></td>
+                </tr>`;
+            }).join('');
         }
 
         function exportMatchDurationAuditExcel() {
@@ -7428,6 +7502,31 @@
                     menu.style.bottom = (window.innerHeight - rect.top + 4) + 'px';
                     menu.style.maxHeight = Math.max(96, Math.min(maxH, spaceAbove)) + 'px';
                 }
+            }
+
+            const nativeValDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+            if (nativeValDesc && nativeValDesc.set && nativeValDesc.get) {
+                Object.defineProperty(HTMLSelectElement.prototype, 'value', {
+                    configurable: true,
+                    enumerable: nativeValDesc.enumerable,
+                    get: function () { return nativeValDesc.get.call(this); },
+                    set: function (v) {
+                        nativeValDesc.set.call(this, v);
+                        if (typeof this._stSyncLabel === 'function') this._stSyncLabel();
+                    }
+                });
+            }
+            const nativeIdxDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+            if (nativeIdxDesc && nativeIdxDesc.set && nativeIdxDesc.get) {
+                Object.defineProperty(HTMLSelectElement.prototype, 'selectedIndex', {
+                    configurable: true,
+                    enumerable: nativeIdxDesc.enumerable,
+                    get: function () { return nativeIdxDesc.get.call(this); },
+                    set: function (v) {
+                        nativeIdxDesc.set.call(this, v);
+                        if (typeof this._stSyncLabel === 'function') this._stSyncLabel();
+                    }
+                });
             }
 
             function syncLabel(sel, labelEl) {
