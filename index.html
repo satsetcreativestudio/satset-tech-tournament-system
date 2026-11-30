@@ -1204,6 +1204,29 @@
     <script>
         function safeGetLocal(k, fb = null) { try { return localStorage.getItem(k) || fb; } catch (e) { return fb; } }
         function safeSetLocal(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+        // ===== Banner pemberitahuan dari penyedia layanan (Control Center): lunak, tidak memutus layanan =====
+        function renderCcNotice(n) {
+            try {
+                let bar = document.getElementById('ccNoticeBar');
+                const texts = [n && n.text, n && n.adminText].filter(Boolean);
+                const sig = texts.join('|');
+                if (!texts.length || safeGetSession('satset_cc_notice_dismissed') === sig) { if (bar) bar.remove(); document.body.style.paddingTop = ''; return; }
+                if (!bar) {
+                    bar = document.createElement('div');
+                    bar.id = 'ccNoticeBar';
+                    bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:90;background:#78350f;color:#fde68a;font-size:12px;font-weight:700;padding:7px 40px 7px 14px;text-align:center;border-bottom:1px solid #b45309;';
+                    document.body.appendChild(bar);
+                }
+                bar.innerHTML = '';
+                const span = document.createElement('span'); span.textContent = '📢 ' + texts.join('  •  '); bar.appendChild(span);
+                const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Tutup');
+                x.style.cssText = 'position:absolute;right:12px;top:3px;font-size:18px;color:#fde68a;background:none;border:0;cursor:pointer;';
+                x.onclick = () => { safeSetSession('satset_cc_notice_dismissed', sig); bar.remove(); document.body.style.paddingTop = ''; };
+                bar.appendChild(x);
+                document.body.style.paddingTop = bar.offsetHeight + 'px';
+            } catch (e) {}
+        }
+
         // ===== Token sesi admin (autentikasi aksi tulis ke Google Apps Script) =====
         const _nativeFetch = window.fetch.bind(window);
         let adminToken = '';
@@ -1793,6 +1816,7 @@
                 }
                 if (data.status === 'ok') {
                     if (data.eventName) tournamentMeta.eventName = data.eventName;
+                    if (data.ccNotice) renderCcNotice(data.ccNotice);
                     if (data.agencyConfig && typeof data.agencyConfig === 'object') {
                         tournamentMeta.agencyConfig = data.agencyConfig;
                         const agMap = { setAgencyName: data.agencyConfig.name, setAgencyUrl: data.agencyConfig.url, setAgencyWa: data.agencyConfig.wa };

@@ -1374,6 +1374,7 @@
                 <div>
                     <label for="leadOrganizer" class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Nama Panitia / Klub / EO</label>
                     <input type="text" id="leadOrganizer" placeholder="Contoh: PB Jaya / Panitia Malang Open" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#ccff00]">
+                    <input type="text" id="leadWebsite" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0;height:0;width:0;">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
@@ -1571,6 +1572,8 @@
     <script>
         // Nomor WhatsApp resmi SATSET TECH (087852416747 -> format internasional 6287852416747)
         const DEVELOPER_WA_NUMBER = "6287852416747";
+        // URL Web App /exec Control Center (agar form booking tercatat sebagai Lead). Kosongkan jika belum dipakai.
+        const CC_LEAD_URL = "";
         let selectedClasses = [];
         let simScoreA = 19;
         let simScoreB = 17;
@@ -2067,6 +2070,22 @@
                 ``,
                 `Mohon info detail biaya & cara aktivasinya. Terima kasih!`
             );
+
+            // Catat sebagai Lead di Control Center (tidak menghalangi pembukaan WhatsApp jika gagal)
+            if (CC_LEAD_URL) {
+                try {
+                    fetch(CC_LEAD_URL, {
+                        method: 'POST', mode: 'no-cors', keepalive: true,
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: 'submitLead', payload: {
+                            name: org, picName: org, plan: pkg, eventDate: date === '-' ? '' : date,
+                            event: 'Event ' + (city === '-' ? '' : city),
+                            notes: 'Kota/GOR: ' + city + ' | Lapangan: ' + courts + ' | Kelas: ' + classesText + (calcEstimateNote ? ' | ' + calcEstimateNote : ''),
+                            website: (document.getElementById('leadWebsite') || {}).value || ''
+                        } })
+                    }).catch(function () {});
+                } catch (e) {}
+            }
 
             const waUrl = `https://wa.me/${DEVELOPER_WA_NUMBER}?text=${encodeURIComponent(lines.join('\n'))}`;
             window.open(waUrl, '_blank', 'noopener');

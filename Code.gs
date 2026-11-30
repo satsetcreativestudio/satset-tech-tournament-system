@@ -1,9 +1,12 @@
 /**
- * SATSET TECH - Badminton Tournament Manager Backend (Code.gs v10.6)
+ * SATSET TECH - Badminton Tournament Manager Backend (Code.gs v10.7)
  * Kompatibel penuh dengan:
  * - index.html (Admin Control Panel)
  * - public-viewer.html (Public Viewer, GOR TV Display, Registrasi Online, & Hasil)
  * - promotion.html (Landing Page Promosi SATSET TECH)
+ *
+ * Update v10.7: branding + notice (pengumuman, jeda lisensi, pemeliharaan) dari Control Center ditampilkan sebagai banner lunak.
+ *   Layanan TIDAK pernah diputus otomatis. Respons GET menyertakan ccNotice.
  *
  * Update v10.6 (Control Center, Backup & Branding Terkunci):
  * 1. Backup harian otomatis ke folder Google Drive "SATSET_BACKUP" (simpan 14 salinan terakhir).
@@ -40,7 +43,7 @@ const DEFAULT_PASS = 'admin2026';
 const DEFAULT_PIN  = '123456';
 const CHUNK_SIZE   = 48000;
 
-const SCRIPT_VERSION = '10.6';
+const SCRIPT_VERSION = '10.7';
 // Branding bawaan jika Control Center belum mengirim branding. Isi url dengan alamat landing page SATSET TECH.
 const DEFAULT_AGENCY = { name: 'SATSET TECH', url: '', wa: '' };
 const BACKUP_FOLDER_NAME = 'SATSET_BACKUP';
@@ -71,6 +74,22 @@ function getAgencyConfig_(props) {
     }
   } catch (e) {}
   return { name: DEFAULT_AGENCY.name, url: DEFAULT_AGENCY.url, wa: DEFAULT_AGENCY.wa };
+}
+
+function getCcNotice_(props, isAdmin) {
+  let n = {};
+  try { n = JSON.parse(props.getProperty('CC_NOTICE') || '{}') || {}; } catch (e) { n = {}; }
+  const ag = getAgencyConfig_(props);
+  let text = '';
+  if (n.maintenance) text = 'Pemeliharaan sistem sedang berlangsung. Sebagian fitur dapat terganggu sementara.';
+  if (n.broadcastActive && n.broadcastText) text = (text ? text + ' ' : '') + String(n.broadcastText);
+  let adminText = '';
+  if (isAdmin) {
+    const today = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
+    if (n.suspended) adminText = 'Lisensi sistem sedang dijeda oleh penyedia layanan. Hubungi ' + ag.name + '.';
+    else if (n.licenseUntil && today > String(n.licenseUntil)) adminText = 'Masa lisensi berakhir pada ' + n.licenseUntil + '. Hubungi ' + ag.name + ' untuk perpanjangan.';
+  }
+  return { text: text, adminText: adminText };
 }
 
 function touchWrite_(props, action) {
@@ -207,6 +226,11 @@ function handleCcCall_(props, payload) {
   if (cmd === 'setBranding') {
     const cfg = { name: String(args.name || DEFAULT_AGENCY.name).slice(0, 80), url: String(args.url || '').slice(0, 300), wa: String(args.wa || '').slice(0, 30) };
     props.setProperty('AGENCY_CONFIG', JSON.stringify(cfg));
+    const nt = args.notice || {};
+    props.setProperty('CC_NOTICE', JSON.stringify({
+      broadcastActive: !!nt.broadcastActive, broadcastText: String(nt.broadcastText || '').slice(0, 300),
+      maintenance: !!nt.maintenance, suspended: !!nt.suspended, licenseUntil: String(nt.licenseUntil || '').slice(0, 10)
+    }));
     return { status: 'ok', agencyConfig: cfg, fingerprint: hashSecret_(JSON.stringify(getAgencyConfig_(props))).slice(0, 12) };
   }
   if (cmd === 'backupNow') {
@@ -295,6 +319,7 @@ function doGet(e) {
       handbookUrl: meta.handbookUrl,
       promotionUrl: meta.promotionUrl,
       agencyConfig: getAgencyConfig_(PropertiesService.getScriptProperties()),
+      ccNotice: getCcNotice_(PropertiesService.getScriptProperties(), isAdmin),
       sponsorDisplayMode: meta.sponsorDisplayMode || 'AUTO',
       sponsorSpeed: Number(meta.sponsorSpeed) || 24
     });
@@ -467,6 +492,7 @@ function doGet(e) {
     handbookUrl: meta.handbookUrl,
     promotionUrl: meta.promotionUrl,
     agencyConfig: getAgencyConfig_(PropertiesService.getScriptProperties()),
+    ccNotice: getCcNotice_(PropertiesService.getScriptProperties(), isAdmin),
     regFieldsConfig: meta.regFieldsConfig,
     sponsorDisplayMode: meta.sponsorDisplayMode || 'AUTO',
     sponsorSpeed: Number(meta.sponsorSpeed) || 24,

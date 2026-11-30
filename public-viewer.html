@@ -715,6 +715,7 @@
                         announcementText: data.announcementText !== undefined ? data.announcementText : (tournamentData.announcementText || ''),
                         handbookUrl: data.handbookUrl !== undefined ? data.handbookUrl : (tournamentData.handbookUrl || ''),
                         agencyConfig: data.agencyConfig || tournamentData.agencyConfig || null,
+                        ccNotice: data.ccNotice || null,
                         regFieldsConfig: data.regFieldsConfig || tournamentData.regFieldsConfig || null,
                         sponsorDisplayMode: data.sponsorDisplayMode || tournamentData.sponsorDisplayMode || 'AUTO',
                         sponsorSpeed: data.sponsorSpeed !== undefined ? Number(data.sponsorSpeed) : (tournamentData.sponsorSpeed || 24),
@@ -1666,9 +1667,32 @@
             }
 
             renderAgencyFooter();
+            renderCcNotice();
         }
 
         // Footer "Powered by" (branding dikelola SATSET TECH lewat Control Center)
+        // Banner pengumuman dari penyedia layanan (lunak, bisa ditutup)
+        function renderCcNotice() {
+            try {
+                const n = (tournamentData && tournamentData.ccNotice) || {};
+                const text = n.text || '';
+                let bar = document.getElementById('ccNoticeBar');
+                if (!text || sessionStorage.getItem('pv_cc_notice_x') === text) { if (bar) bar.remove(); return; }
+                if (!bar) {
+                    bar = document.createElement('div');
+                    bar.id = 'ccNoticeBar';
+                    bar.style.cssText = 'background:#78350f;color:#fde68a;font-size:12px;font-weight:700;padding:8px 40px 8px 14px;text-align:center;border-bottom:1px solid #b45309;position:relative;';
+                    document.body.insertBefore(bar, document.body.firstChild);
+                }
+                bar.innerHTML = '';
+                const span = document.createElement('span'); span.textContent = '📢 ' + text; bar.appendChild(span);
+                const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Tutup');
+                x.style.cssText = 'position:absolute;right:12px;top:4px;font-size:18px;color:#fde68a;background:none;border:0;cursor:pointer;';
+                x.onclick = () => { try { sessionStorage.setItem('pv_cc_notice_x', text); } catch (e) {} bar.remove(); };
+                bar.appendChild(x);
+            } catch (e) {}
+        }
+
         function renderAgencyFooter() {
             const ag = tournamentData.agencyConfig || {};
             const agName = ag.name || 'SATSET TECH';
