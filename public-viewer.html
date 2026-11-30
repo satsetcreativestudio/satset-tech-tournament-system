@@ -444,12 +444,23 @@
 
                         <div id="wrapPubPhoto" class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2">
                             <div class="flex items-center justify-between gap-2">
-                                <label id="lblPubPhoto" class="block text-[11px] font-bold uppercase text-slate-300">Bukti Bayar / Foto Atlet <span class="text-[10px] bg-sky-500/15 text-sky-400 border border-sky-500/30 px-2 py-0.5 rounded-full ml-1 normal-case">Opsional</span></label>
+                                <label id="lblPubPhoto" class="block text-[11px] font-bold uppercase text-slate-300">Foto Atlet / Peserta <span class="text-[10px] bg-sky-500/15 text-sky-400 border border-sky-500/30 px-2 py-0.5 rounded-full ml-1 normal-case">Opsional</span></label>
                                 <span class="text-[10px] text-slate-500">Format: JPG, PNG, WEBP</span>
                             </div>
                             <div class="flex items-center gap-3">
                                 <input type="file" id="regPhotoFile" accept="image/jpeg,image/jpg,image/png,image/webp" onchange="handleRegPhotoSelect(this)" class="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-800 file:text-white hover:file:bg-slate-700 cursor-pointer">
                                 <img id="regPhotoPreview" src="" alt="Preview" class="hidden w-12 h-12 rounded-xl object-cover border border-[#ccff00]/50 shrink-0">
+                            </div>
+                        </div>
+
+                        <div id="wrapPubPaymentProof" class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <label id="lblPubPaymentProof" class="block text-[11px] font-bold uppercase text-slate-300">Bukti Pembayaran <span class="text-[10px] bg-sky-500/15 text-sky-400 border border-sky-500/30 px-2 py-0.5 rounded-full ml-1 normal-case">Opsional</span></label>
+                                <span class="text-[10px] text-slate-500">Format: JPG, PNG, WEBP</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <input type="file" id="regProofFile" accept="image/jpeg,image/jpg,image/png,image/webp" onchange="handleRegProofSelect(this)" class="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700">
+                                <img id="regProofPreview" src="" alt="Preview bukti bayar" class="hidden w-12 h-12 rounded-xl object-cover border border-[#ccff00]/50 shrink-0">
                             </div>
                         </div>
 
@@ -1215,6 +1226,48 @@
         }
 
         let compressedRegPhotoData = '';
+        let compressedRegProofData = '';
+        const MAX_PROOF_CHARS = 140000;
+
+        // Bukti bayar dikompres bertahap agar tetap terbaca namun muat di Google Sheets
+        function handleRegProofSelect(input) {
+            const file = input.files && input.files[0];
+            const prev = document.getElementById('regProofPreview');
+            const reset = () => { compressedRegProofData = ''; if (prev) prev.classList.add('hidden'); };
+            if (!file) { reset(); return; }
+            if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type)) {
+                alert('Format bukti pembayaran harus JPG, PNG, atau WEBP!');
+                input.value = ''; reset(); return;
+            }
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+                const img = new Image();
+                img.onload = function () {
+                    let maxDim = 1100, quality = 0.75, dataUrl = '';
+                    for (let i = 0; i < 10; i++) {
+                        let w = img.width, h = img.height;
+                        if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+                        else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w; canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+                        ctx.drawImage(img, 0, 0, w, h);
+                        dataUrl = canvas.toDataURL('image/jpeg', quality);
+                        if (dataUrl.length <= MAX_PROOF_CHARS) break;
+                        maxDim = Math.round(maxDim * 0.85); quality = Math.max(0.45, quality - 0.05);
+                    }
+                    if (dataUrl.length > MAX_PROOF_CHARS) {
+                        alert('Foto bukti pembayaran terlalu besar. Gunakan screenshot/foto yang lebih kecil.');
+                        input.value = ''; reset(); return;
+                    }
+                    compressedRegProofData = dataUrl;
+                    if (prev) { prev.src = dataUrl; prev.classList.remove('hidden'); }
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
         function handleRegPhotoSelect(input) {
             const file = input.files && input.files[0];
             const prev = document.getElementById('regPhotoPreview');
@@ -1284,12 +1337,14 @@
                 pairType: { enabled: saved.pairType?.enabled !== undefined ? Boolean(saved.pairType.enabled) : true,  required: saved.pairType?.required !== undefined ? Boolean(saved.pairType.required) : true },
                 club:     { enabled: saved.club?.enabled     !== undefined ? Boolean(saved.club.enabled)     : true,  required: saved.club?.required     !== undefined ? Boolean(saved.club.required)     : true },
                 whatsapp: { enabled: saved.whatsapp?.enabled !== undefined ? Boolean(saved.whatsapp.enabled) : true,  required: saved.whatsapp?.required !== undefined ? Boolean(saved.whatsapp.required) : true },
-                photo:    { enabled: saved.photo?.enabled    !== undefined ? Boolean(saved.photo.enabled)    : true,  required: saved.photo?.required    !== undefined ? Boolean(saved.photo.required)    : false }
+                photo:    { enabled: saved.photo?.enabled    !== undefined ? Boolean(saved.photo.enabled)    : true,  required: saved.photo?.required    !== undefined ? Boolean(saved.photo.required)    : false },
+                paymentProof: { enabled: saved.paymentProof?.enabled !== undefined ? Boolean(saved.paymentProof.enabled) : true, required: saved.paymentProof?.required !== undefined ? Boolean(saved.paymentProof.required) : false }
             };
         }
 
         function applyPublicRegFieldConfig() {
             const cfg = getPubRegFieldConfig();
+            applyPublicProofFieldConfig();
             const isSingles = !cfg.player2.enabled;
 
             const badge = document.getElementById('pubRegModeBadge');
@@ -1323,7 +1378,15 @@
             const wrapPhoto = document.getElementById('wrapPubPhoto');
             const lblPhoto = document.getElementById('lblPubPhoto');
             if (wrapPhoto) wrapPhoto.classList.toggle('hidden', !cfg.photo.enabled);
-            if (lblPhoto) lblPhoto.innerHTML = `Bukti Bayar / Foto Atlet ${cfg.photo.required ? '<span class="text-red-400 font-black">*</span>' : '<span class="text-[10px] bg-sky-500/15 text-sky-400 border border-sky-500/30 px-2 py-0.5 rounded-full ml-1 normal-case">Opsional</span>'}`;
+            if (lblPhoto) lblPhoto.innerHTML = `Foto Atlet / Peserta ${cfg.photo.required ? '<span class="text-red-400 font-black">*</span>' : '<span class="text-[10px] bg-sky-500/15 text-sky-400 border border-sky-500/30 px-2 py-0.5 rounded-full ml-1 normal-case">Opsional</span>'}`;
+        }
+
+        function applyPublicProofFieldConfig() {
+            const cfg = getPubRegFieldConfig();
+            const wrap = document.getElementById('wrapPubPaymentProof');
+            const lbl = document.getElementById('lblPubPaymentProof');
+            if (wrap) wrap.classList.toggle('hidden', !cfg.paymentProof.enabled);
+            if (lbl) lbl.innerHTML = `Bukti Pembayaran ${cfg.paymentProof.required ? '<span class="text-red-400 font-black">*</span>' : '<span class="text-[10px] bg-sky-500/15 text-sky-400 border border-sky-500/30 px-2 py-0.5 rounded-full ml-1 normal-case">Opsional</span>'}`;
         }
 
         async function submitPublicRegistration() {
@@ -1341,7 +1404,8 @@
             if (cfg.player2.enabled && cfg.player2.required && !player2) return alert('Nama Pemain 2 wajib diisi!');
             if (cfg.club.enabled && cfg.club.required && !rawClub) return alert('Asal Klub / PB wajib diisi!');
             if (cfg.whatsapp.enabled && cfg.whatsapp.required && !whatsapp) return alert('Nomor WhatsApp aktif wajib diisi untuk konfirmasi panitia!');
-            if (cfg.photo.enabled && cfg.photo.required && !compressedRegPhotoData) return alert('Bukti bayar / foto atlet wajib dilampirkan!');
+            if (cfg.photo.enabled && cfg.photo.required && !compressedRegPhotoData) return alert('Foto atlet / peserta wajib dilampirkan!');
+            if (cfg.paymentProof.enabled && cfg.paymentProof.required && !compressedRegProofData) return alert('Bukti pembayaran wajib dilampirkan!');
 
             const btn = document.getElementById('btnSubmitRegistration');
             btn.disabled = true;
@@ -1358,7 +1422,8 @@
                         player2,
                         club,
                         whatsapp,
-                        photoData: compressedRegPhotoData || ''
+                        photoData: cfg.photo.enabled ? (compressedRegPhotoData || '') : '',
+                        paymentProofData: cfg.paymentProof.enabled ? (compressedRegProofData || '') : ''
                     })
                 });
                 const data = await res.json();
@@ -1372,6 +1437,9 @@
                     if (document.getElementById('regPhotoFile')) document.getElementById('regPhotoFile').value = '';
                     if (document.getElementById('regPhotoPreview')) document.getElementById('regPhotoPreview').classList.add('hidden');
                     compressedRegPhotoData = '';
+                    compressedRegProofData = '';
+                    if (document.getElementById('regProofFile')) document.getElementById('regProofFile').value = '';
+                    if (document.getElementById('regProofPreview')) document.getElementById('regProofPreview').classList.add('hidden');
                     renderRegistrationPaymentAndContacts(summary);
                     document.getElementById('regSuccessAlert').classList.remove('hidden');
                 } else {
@@ -1597,7 +1665,11 @@
                 }
             }
 
-            // Agency Footer
+            renderAgencyFooter();
+        }
+
+        // Footer "Powered by" (branding dikelola SATSET TECH lewat Control Center)
+        function renderAgencyFooter() {
             const ag = tournamentData.agencyConfig || {};
             const agName = ag.name || 'SATSET TECH';
             const brandLine = document.getElementById('pubFooterBrandLine');
@@ -1619,6 +1691,34 @@
                 }
             }
         }
+
+        // Pengawas footer: memasang ulang footer branding jika dihapus / disembunyikan lewat developer tools
+        function ensureBrandFooter() {
+            try {
+                const ag = tournamentData.agencyConfig || {};
+                const name = ag.name || 'SATSET TECH';
+                let box = document.getElementById('pubFooterBox');
+                if (!box) {
+                    box = document.createElement('footer');
+                    box.id = 'pubFooterBox';
+                    box.className = 'border-t border-slate-800/80 bg-slate-900/60 py-5 px-6 text-center text-[11px] text-slate-400 space-y-1.5';
+                    box.innerHTML = '<div id="pubFooterBrandLine"></div><div id="pubFooterPromoLine" class="hidden"></div>';
+                    document.body.appendChild(box);
+                }
+                const line = document.getElementById('pubFooterBrandLine');
+                const cs = getComputedStyle(box);
+                const ls = line ? getComputedStyle(line) : null;
+                const hidden = cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.5 || box.offsetHeight < 8 ||
+                    !line || ls.display === 'none' || ls.visibility === 'hidden' || parseFloat(ls.opacity) < 0.5 || line.innerText.indexOf(name) === -1;
+                if (hidden) {
+                    box.removeAttribute('style');
+                    box.classList.remove('hidden');
+                    if (line) { line.removeAttribute('style'); line.classList.remove('hidden'); }
+                    renderAgencyFooter();
+                }
+            } catch (e) {}
+        }
+        window.addEventListener('load', function () { setInterval(ensureBrandFooter, 5000); });
 
         function renderPublicClubLeaderboard() {
             const tbody = document.getElementById('pubClubLeaderboardBody');

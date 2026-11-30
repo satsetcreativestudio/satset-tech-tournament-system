@@ -1,9 +1,24 @@
 /**
- * SATSET TECH - Badminton Tournament Manager Backend (Code.gs v10.4)
+ * SATSET TECH - Badminton Tournament Manager Backend (Code.gs v10.6)
  * Kompatibel penuh dengan:
  * - index.html (Admin Control Panel)
  * - public-viewer.html (Public Viewer, GOR TV Display, Registrasi Online, & Hasil)
  * - promotion.html (Landing Page Promosi SATSET TECH)
+ *
+ * Update v10.6 (Control Center, Backup & Branding Terkunci):
+ * 1. Backup harian otomatis ke folder Google Drive "SATSET_BACKUP" (simpan 14 salinan terakhir).
+ *    Jalankan sekali dari editor: installDailyBackupTrigger()
+ * 2. Endpoint pemantauan bertanda tangan (HMAC) untuk Control Center: ping, statistik, backup, kode reset, branding.
+ *    Wajib mengisi Script Property: CC_SECRET (kunci dari Control Center).
+ * 3. Reset password dengan kode sekali pakai (berlaku 15 menit) tanpa ada pihak yang melihat password.
+ * 4. Branding agensi (footer & link landing page) hanya bisa diubah lewat Control Center. Nilai dari admin/Sheet diabaikan.
+ *
+ * Update v10.5 (Keamanan & Keandalan):
+ * 1. Aksi tulis admin kini wajib token sesi (didapat dari verifyAuth). Token disimpan di CacheService (6 jam, geser otomatis).
+ * 2. Password & Master PIN disimpan sebagai hash SHA-256 + salt (bukan teks biasa). Kredensial lama otomatis dimigrasi.
+ * 3. GET publik tidak lagi membocorkan antrean pendaftaran, No. WhatsApp, maupun foto peserta. Admin mengirim ?token=...
+ * 4. LockService pada semua aksi tulis agar penulisan bersamaan tidak saling menimpa.
+ * 5. Pendaftaran online: Foto Peserta & Bukti Bayar terpisah (bukti bayar dipecah multi-kolom), cegah pendaftaran ganda.
  *
  * Update v10.4:
  * 1. Auto-Chunking Multi-Row pada _BRANDING & _SPONSORS: Mencegah pemotongan base64 (>50.000 karakter)
@@ -25,11 +40,235 @@ const DEFAULT_PASS = 'admin2026';
 const DEFAULT_PIN  = '123456';
 const CHUNK_SIZE   = 48000;
 
+const SCRIPT_VERSION = '10.6';
+// Branding bawaan jika Control Center belum mengirim branding. Isi url dengan alamat landing page SATSET TECH.
+const DEFAULT_AGENCY = { name: 'SATSET TECH', url: '', wa: '' };
+const BACKUP_FOLDER_NAME = 'SATSET_BACKUP';
+const BACKUP_KEEP = 14;
+const TOKEN_TTL_SEC = 21600; // 6 jam, diperpanjang otomatis setiap dipakai
+const ADMIN_ACTIONS = ['syncClassParticipants', 'syncLiveState', 'resetAllTournamentData', 'archiveClassSheet', 'updateRegistrationStatus'];
+const PROOF_COLS = 3; // kolom Bukti Bayar (K, L, M) untuk menampung gambar yang lebih besar
+
+function hmacHex_(key, value) {
+  const bytes = Utilities.computeHmacSha256Signature(String(value), String(key));
+  return bytes.map(function (b) { const v = (b < 0 ? b + 256 : b).toString(16); return v.length === 1 ? '0' + v : v; }).join('');
+}
+
+function safeEquals_(a, b) {
+  a = String(a || ''); b = String(b || '');
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+
+function getAgencyConfig_(props) {
+  try {
+    const raw = props.getProperty('AGENCY_CONFIG');
+    if (raw) {
+      const o = JSON.parse(raw);
+      return { name: String(o.name || DEFAULT_AGENCY.name), url: String(o.url || ''), wa: String(o.wa || '') };
+    }
+  } catch (e) {}
+  return { name: DEFAULT_AGENCY.name, url: DEFAULT_AGENCY.url, wa: DEFAULT_AGENCY.wa };
+}
+
+function touchWrite_(props, action) {
+  props.setProperty('LAST_WRITE_AT', new Date().toISOString());
+  props.setProperty('LAST_WRITE_ACTION', String(action));
+}
+
+// ===== Backup harian otomatis =====
+function dailyBackup() {
+  const props = PropertiesService.getScriptProperties();
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const it = DriveApp.getFoldersByName(BACKUP_FOLDER_NAME);
+    const folder = it.hasNext() ? it.next() : DriveApp.createFolder(BACKUP_FOLDER_NAME);
+    const stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd_HHmm');
+    const file = DriveApp.getFileById(ss.getId()).makeCopy(ss.getName() + ' - BACKUP ' + stamp, folder);
+    const all = [];
+    const fi = folder.getFiles();
+    while (fi.hasNext()) { const f = fi.next(); if (f.getName().indexOf(' - BACKUP ') >= 0) all.push(f); }
+    all.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
+    all.slice(BACKUP_KEEP).forEach(function (f) { f.setTrashed(true); });
+    props.setProperty('LAST_BACKUP_AT', new Date().toISOString());
+    props.setProperty('LAST_BACKUP_RESULT', 'OK: ' + file.getName());
+    return { ok: true, name: file.getName() };
+  } catch (err) {
+    props.setProperty('LAST_BACKUP_RESULT', 'GAGAL: ' + String(err).slice(0, 180));
+    return { ok: false, error: String(err) };
+  }
+}
+
+// Jalankan SEKALI dari editor Apps Script (akan meminta izin Drive), lalu backup berjalan tiap hari jam 03.00.
+function installDailyBackupTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'dailyBackup') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('dailyBackup').timeBased().everyDays(1).atHour(3).create();
+  return dailyBackup();
+}
+
+function hasBackupTrigger_() {
+  try { return ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'dailyBackup'; }); } catch (e) { return false; }
+}
+
+// ===== Pemantauan: statistik tanpa data pribadi =====
+function buildStats_(props) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const meta = getConfigMeta(ss);
+  let participants = 0, checkedIn = 0, classCount = 0;
+  const perClass = {};
+  ss.getSheets().forEach(function (sh) {
+    const n = sh.getName();
+    if (n.indexOf('_') === 0 || n.toLowerCase() === 'sheet1') return;
+    classCount++;
+    const last = sh.getLastRow();
+    const cnt = last > 1 ? last - 1 : 0;
+    perClass[n] = cnt;
+    participants += cnt;
+    if (cnt > 0 && sh.getLastColumn() >= 8) {
+      sh.getRange(2, 8, cnt, 1).getValues().forEach(function (r) { if (String(r[0]).toUpperCase() === 'HADIR') checkedIn++; });
+    }
+  });
+  const reg = { pending: 0, approved: 0, rejected: 0 };
+  const regSheet = ss.getSheetByName(REG_SHEET);
+  if (regSheet && regSheet.getLastRow() > 1) {
+    regSheet.getRange(2, 9, regSheet.getLastRow() - 1, 1).getValues().forEach(function (r) {
+      const st = String(r[0] || 'PENDING').toUpperCase();
+      if (st === 'APPROVED') reg.approved++; else if (st === 'REJECTED') reg.rejected++; else reg.pending++;
+    });
+  }
+  let results = 0;
+  const resSheet = ss.getSheetByName(RESULTS_SHEET);
+  if (resSheet && resSheet.getLastRow() > 1) results = resSheet.getLastRow() - 1;
+  let liveCourts = 0;
+  const liveSheet = ss.getSheetByName(LIVE_SHEET);
+  if (liveSheet && liveSheet.getLastRow() > 1) {
+    liveSheet.getRange(2, 2, liveSheet.getLastRow() - 1, 1).getValues().forEach(function (r) { if (String(r[0]).toUpperCase() === 'LIVE') liveCourts++; });
+  }
+  let ownerHash = '';
+  try { ownerHash = hashSecret_(Session.getEffectiveUser().getEmail()).slice(0, 12); } catch (e) {}
+  const ag = getAgencyConfig_(props);
+  return {
+    version: SCRIPT_VERSION,
+    eventName: meta.eventName || '',
+    dateRange: meta.dateRange || '',
+    regOpen: meta.regOpen || 'OPEN',
+    maintenance: Boolean(meta.maintenanceMode),
+    classes: classCount,
+    participants: participants,
+    checkedIn: checkedIn,
+    perClass: perClass,
+    registrations: reg,
+    results: results,
+    liveCourts: liveCourts,
+    lastWriteAt: props.getProperty('LAST_WRITE_AT') || '',
+    lastWriteAction: props.getProperty('LAST_WRITE_ACTION') || '',
+    usingDefaults: isUsingDefaultCredentials_(props),
+    loginFails: Number(CacheService.getScriptCache().get('auth_fails') || 0),
+    backup: {
+      triggerInstalled: hasBackupTrigger_(),
+      lastAt: props.getProperty('LAST_BACKUP_AT') || '',
+      lastResult: props.getProperty('LAST_BACKUP_RESULT') || ''
+    },
+    brandingFingerprint: hashSecret_(JSON.stringify(ag)).slice(0, 12),
+    ownerHash: ownerHash,
+    serverTime: new Date().toISOString()
+  };
+}
+
+// ===== Perintah bertanda tangan dari Control Center =====
+function handleCcCall_(props, payload) {
+  const secret = props.getProperty('CC_SECRET');
+  if (!secret) return { status: 'error', message: 'CC_SECRET belum diisi di Script Properties.' };
+  const cmd = String(payload.cmd || '');
+  const ts = Number(payload.ts || 0);
+  const nonce = String(payload.nonce || '');
+  const argsJson = String(payload.argsJson || '{}');
+  if (!cmd || !nonce || Math.abs(Date.now() - ts) > 300000) return { status: 'error', message: 'Permintaan kedaluwarsa.' };
+  const expected = hmacHex_(secret, [cmd, ts, nonce, argsJson].join('|'));
+  if (!safeEquals_(expected, payload.sig)) return { status: 'error', message: 'Tanda tangan tidak valid.' };
+  const cache = CacheService.getScriptCache();
+  if (cache.get('nonce_' + nonce)) return { status: 'error', message: 'Permintaan duplikat.' };
+  cache.put('nonce_' + nonce, '1', 600);
+  let args = {};
+  try { args = JSON.parse(argsJson) || {}; } catch (e) {}
+
+  if (cmd === 'ping' || cmd === 'stats') return { status: 'ok', stats: buildStats_(props) };
+  if (cmd === 'issueResetCode') {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 8; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
+    props.setProperty('RESET_CODE_HASH', hashSecret_(code));
+    props.setProperty('RESET_CODE_EXP', String(Date.now() + 15 * 60 * 1000));
+    CacheService.getScriptCache().remove('rc_fails');
+    return { status: 'ok', code: code, expiresInMinutes: 15 };
+  }
+  if (cmd === 'setBranding') {
+    const cfg = { name: String(args.name || DEFAULT_AGENCY.name).slice(0, 80), url: String(args.url || '').slice(0, 300), wa: String(args.wa || '').slice(0, 30) };
+    props.setProperty('AGENCY_CONFIG', JSON.stringify(cfg));
+    return { status: 'ok', agencyConfig: cfg, fingerprint: hashSecret_(JSON.stringify(getAgencyConfig_(props))).slice(0, 12) };
+  }
+  if (cmd === 'backupNow') {
+    const r = dailyBackup();
+    return r.ok ? { status: 'ok', name: r.name } : { status: 'error', message: r.error };
+  }
+  return { status: 'error', message: 'Perintah tidak dikenal.' };
+}
+
+function hashSecret_(value) {
+  const props = PropertiesService.getScriptProperties();
+  let salt = props.getProperty('AUTH_SALT');
+  if (!salt) { salt = Utilities.getUuid(); props.setProperty('AUTH_SALT', salt); }
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + String(value));
+  return bytes.map(function (b) { const v = (b < 0 ? b + 256 : b).toString(16); return v.length === 1 ? '0' + v : v; }).join('');
+}
+
 function initAuthProps() {
   const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('ADMIN_USER')) props.setProperty('ADMIN_USER', DEFAULT_USER);
-  if (!props.getProperty('ADMIN_PASS')) props.setProperty('ADMIN_PASS', DEFAULT_PASS);
-  if (!props.getProperty('MASTER_PIN')) props.setProperty('MASTER_PIN', DEFAULT_PIN);
+  if (props.getProperty('ADMIN_PASS_HASH') && props.getProperty('MASTER_PIN_HASH')) return;
+  // Migrasi dari versi lama (teks biasa) atau pemasangan baru (kredensial bawaan)
+  const user = props.getProperty('ADMIN_USER') || DEFAULT_USER;
+  const pass = props.getProperty('ADMIN_PASS') || DEFAULT_PASS;
+  const pin  = props.getProperty('MASTER_PIN')  || DEFAULT_PIN;
+  props.setProperty('ADMIN_USER', user);
+  props.setProperty('ADMIN_PASS_HASH', hashSecret_(pass));
+  props.setProperty('MASTER_PIN_HASH', hashSecret_(pin));
+  props.deleteProperty('ADMIN_PASS');
+  props.deleteProperty('MASTER_PIN');
+}
+
+// Jalankan manual dari editor Apps Script jika lupa password / PIN: mengembalikan kredensial ke bawaan.
+function resetAdminCredentialsToDefault() {
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('ADMIN_USER', DEFAULT_USER);
+  props.setProperty('ADMIN_PASS_HASH', hashSecret_(DEFAULT_PASS));
+  props.setProperty('MASTER_PIN_HASH', hashSecret_(DEFAULT_PIN));
+}
+
+function isUsingDefaultCredentials_(props) {
+  return props.getProperty('ADMIN_PASS_HASH') === hashSecret_(DEFAULT_PASS) ||
+         props.getProperty('MASTER_PIN_HASH') === hashSecret_(DEFAULT_PIN);
+}
+
+function matchesPassOrPin_(props, secret) {
+  if (secret === undefined || secret === null || String(secret) === '') return false;
+  const h = hashSecret_(secret);
+  return h === props.getProperty('ADMIN_PASS_HASH') || h === props.getProperty('MASTER_PIN_HASH');
+}
+
+function issueToken_() {
+  const t = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  CacheService.getScriptCache().put('tok_' + t, '1', TOKEN_TTL_SEC);
+  return t;
+}
+
+function isValidToken_(token) {
+  if (!token) return false;
+  const cache = CacheService.getScriptCache();
+  const key = 'tok_' + String(token);
+  if (cache.get(key)) { cache.put(key, '1', TOKEN_TTL_SEC); return true; }
+  return false;
 }
 
 function doGet(e) {
@@ -37,6 +276,7 @@ function doGet(e) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const meta = getConfigMeta(ss);
   const mode = (e && e.parameter && e.parameter.mode) ? String(e.parameter.mode).toLowerCase() : 'full';
+  const isAdmin = isValidToken_(e && e.parameter && e.parameter.token);
 
   // Mode ringan khusus untuk promotion.html / sinkronisasi favicon & OG banner cepat
   if (mode === 'branding') {
@@ -54,7 +294,7 @@ function doGet(e) {
       sponsorsList: meta.sponsorsList,
       handbookUrl: meta.handbookUrl,
       promotionUrl: meta.promotionUrl,
-      agencyConfig: meta.agencyConfig,
+      agencyConfig: getAgencyConfig_(PropertiesService.getScriptProperties()),
       sponsorDisplayMode: meta.sponsorDisplayMode || 'AUTO',
       sponsorSpeed: Number(meta.sponsorSpeed) || 24
     });
@@ -85,8 +325,8 @@ function doGet(e) {
               seed: r[6] !== '' && r[6] !== null ? Number(r[6]) : null,
               checkedIn: String(r[7] || '').toUpperCase() === 'HADIR',
               checkInTime: String(r[8] || ''),
-              whatsapp: String(r[9] || ''),
-              photoData: String(r[10] || '')
+              whatsapp: isAdmin ? String(r[9] || '') : '',
+              photoData: isAdmin ? String(r[10] || '') : ''
             });
           }
         });
@@ -141,11 +381,11 @@ function doGet(e) {
   let regSheet = ss.getSheetByName(REG_SHEET);
   if (!regSheet) {
     regSheet = ss.insertSheet(REG_SHEET);
-    regSheet.appendRow(['Reg ID', 'Waktu Daftar', 'Kelas', 'Pemain 1', 'Pemain 2', 'Klub / PB', 'Tipe', 'No WhatsApp', 'Status', 'Foto Peserta']);
-    regSheet.getRange(1, 1, 1, 10).setFontWeight('bold').setBackground('#ccff00');
+    regSheet.appendRow(['Reg ID', 'Waktu Daftar', 'Kelas', 'Pemain 1', 'Pemain 2', 'Klub / PB', 'Tipe', 'No WhatsApp', 'Status', 'Foto Peserta', 'Bukti Bayar', 'Bukti Bayar (lanjutan 2)', 'Bukti Bayar (lanjutan 3)']);
+    regSheet.getRange(1, 1, 1, 13).setFontWeight('bold').setBackground('#ccff00');
   }
-  if (regSheet && regSheet.getLastRow() > 1) {
-    const numRegCols = Math.max(regSheet.getLastColumn(), 10);
+  if (isAdmin && regSheet && regSheet.getLastRow() > 1) {
+    const numRegCols = Math.max(regSheet.getLastColumn(), 13);
     const rRows = regSheet.getRange(2, 1, regSheet.getLastRow() - 1, numRegCols).getValues();
     rRows.forEach(r => {
       if (r[0]) {
@@ -159,7 +399,9 @@ function doGet(e) {
           pairType: String(r[6] || 'MD'),
           whatsapp: String(r[7] || ''),
           status: String(r[8] || 'PENDING'),
-          photoData: String(r[9] || '')
+          photoData: String(r[9] || ''),
+          // Bukti bayar hanya dikirim untuk antrean PENDING agar respons tetap ringan
+          paymentProofData: String(r[8] || 'PENDING') === 'PENDING' ? (String(r[10] || '') + String(r[11] || '') + String(r[12] || '')) : ''
         });
       }
     });
@@ -205,6 +447,7 @@ function doGet(e) {
 
   return jsonResponse({
     status: 'ok',
+    authenticated: isAdmin,
     eventName: meta.eventName,
     venueLocation: (meta.venueList && meta.venueList[0]) || meta.venueLocation,
     venueList: meta.venueList,
@@ -223,7 +466,7 @@ function doGet(e) {
     waPromoTemplate: meta.waPromoTemplate,
     handbookUrl: meta.handbookUrl,
     promotionUrl: meta.promotionUrl,
-    agencyConfig: meta.agencyConfig,
+    agencyConfig: getAgencyConfig_(PropertiesService.getScriptProperties()),
     regFieldsConfig: meta.regFieldsConfig,
     sponsorDisplayMode: meta.sponsorDisplayMode || 'AUTO',
     sponsorSpeed: Number(meta.sponsorSpeed) || 24,
@@ -242,30 +485,77 @@ function doGet(e) {
 
 function doPost(e) {
   initAuthProps();
+  let lock = null;
   try {
     const payload = JSON.parse(e.postData.contents);
     const action = payload.action;
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const props = PropertiesService.getScriptProperties();
 
+    if (ADMIN_ACTIONS.indexOf(action) !== -1 && !isValidToken_(payload.token)) {
+      return jsonResponse({ status: 'error', code: 'AUTH_REQUIRED', message: 'Sesi admin tidak valid atau sudah berakhir. Silakan login ulang.' });
+    }
+    if (ADMIN_ACTIONS.indexOf(action) !== -1 || action === 'submitRegistration') touchWrite_(props, action);
+
+    const noLock = (action === 'verifyAuth') || (action === 'ccCall' && (payload.cmd === 'ping' || payload.cmd === 'stats'));
+    if (!noLock) {
+      lock = LockService.getScriptLock();
+      lock.waitLock(25000);
+    }
+
+    if (action === 'ccCall') {
+      return jsonResponse(handleCcCall_(props, payload));
+    }
+
+    if (action === 'resetWithCode') {
+      const cacheR = CacheService.getScriptCache();
+      const rfails = Number(cacheR.get('rc_fails') || 0);
+      if (rfails >= 5) return jsonResponse({ status: 'error', message: 'Terlalu banyak percobaan kode. Minta kode baru ke SATSET TECH.' });
+      const exp = Number(props.getProperty('RESET_CODE_EXP') || 0);
+      const stored = props.getProperty('RESET_CODE_HASH');
+      const given = String(payload.code || '').trim().toUpperCase();
+      if (!stored || !exp || Date.now() > exp || !given || !safeEquals_(hashSecret_(given), stored)) {
+        cacheR.put('rc_fails', String(rfails + 1), 900);
+        Utilities.sleep(1000);
+        return jsonResponse({ status: 'error', message: 'Kode reset salah atau sudah kedaluwarsa.' });
+      }
+      const nu = String(payload.newUser || '').trim();
+      const np = String(payload.newPass || '');
+      if (!nu || np.length < 6) return jsonResponse({ status: 'error', message: 'Username wajib diisi dan password minimal 6 karakter.' });
+      props.setProperty('ADMIN_USER', nu);
+      props.setProperty('ADMIN_PASS_HASH', hashSecret_(np));
+      if (payload.newMasterPin && String(payload.newMasterPin).length >= 4) props.setProperty('MASTER_PIN_HASH', hashSecret_(payload.newMasterPin));
+      props.deleteProperty('RESET_CODE_HASH');
+      props.deleteProperty('RESET_CODE_EXP');
+      cacheR.remove('auth_fails');
+      cacheR.remove('rc_fails');
+      return jsonResponse({ status: 'ok', usingDefaults: isUsingDefaultCredentials_(props) });
+    }
+
     if (action === 'verifyAuth') {
-      const savedUser = props.getProperty('ADMIN_USER');
-      const savedPass = props.getProperty('ADMIN_PASS');
-      const savedPin  = props.getProperty('MASTER_PIN');
-      const isValid = (payload.user === savedUser) && (payload.pass === savedPass || payload.pin === savedPin);
-      return jsonResponse({ status: isValid ? 'ok' : 'error', message: isValid ? 'Login berhasil' : 'Kredensial salah' });
+      const cache = CacheService.getScriptCache();
+      const fails = Number(cache.get('auth_fails') || 0);
+      if (fails >= 30) {
+        return jsonResponse({ status: 'error', message: 'Terlalu banyak percobaan login. Coba lagi beberapa menit lagi.' });
+      }
+      const userOk = String(payload.user || '') === props.getProperty('ADMIN_USER');
+      const isValid = userOk && (matchesPassOrPin_(props, payload.pass) || matchesPassOrPin_(props, payload.pin));
+      if (!isValid) {
+        cache.put('auth_fails', String(fails + 1), 600);
+        Utilities.sleep(1200);
+        return jsonResponse({ status: 'error', message: 'Kredensial salah' });
+      }
+      return jsonResponse({ status: 'ok', message: 'Login berhasil', token: issueToken_(), usingDefaults: isUsingDefaultCredentials_(props) });
     }
 
     if (action === 'updateCredentials') {
-      const savedPass = props.getProperty('ADMIN_PASS');
-      const savedPin  = props.getProperty('MASTER_PIN');
-      if (payload.oldPassOrPin !== savedPass && payload.oldPassOrPin !== savedPin) {
+      if (!matchesPassOrPin_(props, payload.oldPassOrPin)) {
         return jsonResponse({ status: 'error', message: 'Verifikasi lama gagal' });
       }
-      if (payload.newUser) props.setProperty('ADMIN_USER', payload.newUser);
-      if (payload.newPass) props.setProperty('ADMIN_PASS', payload.newPass);
-      if (payload.newMasterPin) props.setProperty('MASTER_PIN', payload.newMasterPin);
-      return jsonResponse({ status: 'ok' });
+      if (payload.newUser) props.setProperty('ADMIN_USER', String(payload.newUser));
+      if (payload.newPass) props.setProperty('ADMIN_PASS_HASH', hashSecret_(payload.newPass));
+      if (payload.newMasterPin) props.setProperty('MASTER_PIN_HASH', hashSecret_(payload.newMasterPin));
+      return jsonResponse({ status: 'ok', usingDefaults: isUsingDefaultCredentials_(props) });
     }
 
     if (action === 'syncClassParticipants') {
@@ -313,7 +603,7 @@ function doPost(e) {
         waPromoTemplate: payload.waPromoTemplate !== undefined ? payload.waPromoTemplate : undefined,
         handbookUrl: payload.handbookUrl !== undefined ? payload.handbookUrl : undefined,
         promotionUrl: payload.promotionUrl !== undefined ? payload.promotionUrl : undefined,
-        agencyConfig: payload.agencyConfig !== undefined ? payload.agencyConfig : undefined,
+        // agencyConfig sengaja diabaikan: hanya Control Center yang boleh mengubah branding
         regFieldsConfig: payload.regFieldsConfig !== undefined ? payload.regFieldsConfig : undefined,
         sponsorDisplayMode: payload.sponsorDisplayMode !== undefined ? payload.sponsorDisplayMode : undefined,
         sponsorSpeed: payload.sponsorSpeed !== undefined ? Number(payload.sponsorSpeed) : undefined,
@@ -393,26 +683,56 @@ function doPost(e) {
       if (meta.regOpen === 'CLOSED') {
         return jsonResponse({ status: 'error', message: 'Maaf, pendaftaran online sudah ditutup oleh panitia.' });
       }
+      const clsName = String(payload.className || 'UMUM').trim();
+      const p1 = String(payload.player1 || '').trim();
+      const p2 = String(payload.player2 || '').trim();
+      if (!p1) return jsonResponse({ status: 'error', message: 'Nama pemain wajib diisi.' });
+      const photo = String(payload.photoData || '');
+      const proof = String(payload.paymentProofData || '');
+      if (photo.length > 49000) return jsonResponse({ status: 'error', message: 'Ukuran foto peserta terlalu besar.' });
+      if (proof.length > CHUNK_SIZE * PROOF_COLS) return jsonResponse({ status: 'error', message: 'Ukuran bukti pembayaran terlalu besar. Gunakan foto yang lebih kecil.' });
+
       let regSheet = ss.getSheetByName(REG_SHEET);
       if (!regSheet) {
         regSheet = ss.insertSheet(REG_SHEET);
-        regSheet.appendRow(['Reg ID', 'Waktu Daftar', 'Kelas', 'Pemain 1', 'Pemain 2', 'Klub / PB', 'Tipe', 'No WhatsApp', 'Status', 'Foto Peserta']);
-        regSheet.getRange(1, 1, 1, 10).setFontWeight('bold').setBackground('#ccff00');
+        regSheet.appendRow(['Reg ID', 'Waktu Daftar', 'Kelas', 'Pemain 1', 'Pemain 2', 'Klub / PB', 'Tipe', 'No WhatsApp', 'Status', 'Foto Peserta', 'Bukti Bayar', 'Bukti Bayar (lanjutan 2)', 'Bukti Bayar (lanjutan 3)']);
+        regSheet.getRange(1, 1, 1, 13).setFontWeight('bold').setBackground('#ccff00');
+      } else if (regSheet.getLastColumn() < 13 || !regSheet.getRange(1, 11).getValue()) {
+        regSheet.getRange(1, 11, 1, 3).setValues([['Bukti Bayar', 'Bukti Bayar (lanjutan 2)', 'Bukti Bayar (lanjutan 3)']]).setFontWeight('bold').setBackground('#ccff00');
       }
+
+      // Cegah pendaftaran ganda (kelas + pasangan yang sama, selain yang sudah ditolak)
+      const norm = function (v) { return String(v || '').toLowerCase().replace(/\s+/g, ' ').trim(); };
+      const pairKey = [norm(p1), norm(p2)].filter(Boolean).sort().join('|');
+      if (regSheet.getLastRow() > 1) {
+        const existing = regSheet.getRange(2, 1, regSheet.getLastRow() - 1, 9).getValues();
+        for (let i = 0; i < existing.length; i++) {
+          const row = existing[i];
+          if (!row[0] || String(row[8]) === 'REJECTED') continue;
+          if (norm(row[2]) !== norm(clsName)) continue;
+          const key = [norm(row[3]), norm(row[4])].filter(Boolean).sort().join('|');
+          if (key === pairKey) {
+            return jsonResponse({ status: 'error', message: 'Pasangan ini sudah terdaftar atau sedang menunggu persetujuan pada kelas tersebut.' });
+          }
+        }
+      }
+
       const regId = 'REG-' + new Date().getTime().toString().slice(-7);
       const nowStr = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss');
+      const proofChunks = [];
+      for (let c = 0; c < PROOF_COLS; c++) proofChunks.push(proof.substr(c * CHUNK_SIZE, CHUNK_SIZE));
       regSheet.appendRow([
         regId,
         nowStr,
-        String(payload.className || 'UMUM').trim(),
-        String(payload.player1 || '').trim(),
-        String(payload.player2 || '').trim(),
+        clsName,
+        p1,
+        p2,
         String(payload.club || 'UMUM').trim().toUpperCase(),
         String(payload.pairType || 'MD').trim(),
         String(payload.whatsapp || '').trim(),
         'PENDING',
-        String(payload.photoData || '')
-      ]);
+        photo
+      ].concat(proofChunks));
       return jsonResponse({ status: 'ok', regId: regId });
     }
 
@@ -466,6 +786,8 @@ function doPost(e) {
     return jsonResponse({ status: 'error', message: 'Unknown action' });
   } catch (err) {
     return jsonResponse({ status: 'error', message: err.toString() });
+  } finally {
+    if (lock) { try { lock.releaseLock(); } catch (x) {} }
   }
 }
 

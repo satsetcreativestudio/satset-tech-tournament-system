@@ -25,6 +25,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
         <script>
@@ -173,6 +174,7 @@
                     <i class="ph-bold ph-sign-in text-lg"></i> Masuk ke Dashboard
                 </button>
             </div>
+            <div class="text-center -mt-1 mb-3"><button type="button" onclick="openForgotPasswordModal()" class="text-[11px] text-slate-400 hover:text-white underline font-semibold">Lupa username / password?</button></div>
             <div class="text-center text-[11px] text-slate-500 border-t border-slate-800 pt-4 flex items-center justify-center gap-1.5">
                 <i class="ph-bold ph-lock-key accent-text"></i><span>Akses Terbatas Panitia &bull; Auto-Lock 15 Menit Aktif</span>
             </div>
@@ -191,7 +193,7 @@
                 </div>
             </div>
             <nav class="mt-4 px-3 space-y-1">
-                <button type="button" onclick="switchTab('dashboard')" id="nav-btn-dashboard" class="sidebar-item-active w-full flex items-center gap-3 px-3.5 py-2.5 text-xs font-bold rounded-r-lg hover:text-white transition"><i class="ph-bold ph-squares-four text-base accent-text"></i><span>1. Live Court (1-12)</span></button>
+                <button type="button" onclick="switchTab('dashboard')" id="nav-btn-dashboard" class="sidebar-item-active w-full flex items-center gap-3 px-3.5 py-2.5 text-xs font-bold rounded-r-lg hover:text-white transition"><i class="ph-bold ph-squares-four text-base"></i><span>1. Live Court (1-12)</span></button>
                 <button type="button" onclick="switchTab('peserta')" id="nav-btn-peserta" class="w-full flex items-center gap-3 px-3.5 py-2.5 text-xs font-bold rounded-r-lg text-slate-400 hover:text-white transition"><i class="ph-bold ph-users-three text-base"></i><span>2. Data Peserta (<span id="tab-count-participant">0</span>)</span></button>
                 <button type="button" onclick="switchTab('knockout')" id="nav-btn-knockout" class="w-full flex items-center gap-3 px-3.5 py-2.5 text-xs font-bold rounded-r-lg text-slate-400 hover:text-white transition"><i class="ph-bold ph-git-fork text-base"></i><span>3. Bagan Sistem Gugur</span></button>
                 <button type="button" onclick="switchTab('oop')" id="nav-btn-oop" class="w-full flex items-center gap-3 px-3.5 py-2.5 text-xs font-bold rounded-r-lg text-slate-400 hover:text-white transition"><i class="ph-bold ph-calendar-check text-base"></i><span>4. Order of Play (OOP)</span></button>
@@ -260,9 +262,15 @@
                             </h3>
                             <p class="text-[11px] text-slate-400">Mencatat otomatis jam mulai (LIVE), jam selesai, dan durasi tiap partai.</p>
                         </div>
-                        <button type="button" onclick="exportMatchDurationAuditCSV()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition">
-                            <i class="ph-bold ph-download-simple accent-text"></i> Export Log CSV
-                        </button>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <div class="relative">
+                                <i class="ph-bold ph-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs pointer-events-none"></i>
+                                <input type="text" id="matchAuditSearch" oninput="renderMatchDurationAuditLog()" placeholder="Cari kelas, pemain, skor..." class="w-48 sm:w-56 bg-slate-950 border border-slate-700 rounded-xl pl-7 pr-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#ccff00]">
+                            </div>
+                            <button type="button" onclick="exportMatchDurationAuditExcel()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition">
+                                <i class="ph-bold ph-file-xls accent-text"></i> Export Log Excel
+                            </button>
+                        </div>
                     </div>
                     <div class="overflow-x-auto max-h-60 overflow-y-auto rounded-xl border border-slate-800">
                         <table class="w-full text-left text-xs">
@@ -273,6 +281,7 @@
                                     <th class="p-2.5">Mulai</th>
                                     <th class="p-2.5">Selesai</th>
                                     <th class="p-2.5">Durasi</th>
+                                    <th class="p-2.5">Shuttlecock</th>
                                     <th class="p-2.5">Skor & Pemenang</th>
                                 </tr>
                             </thead>
@@ -407,7 +416,7 @@
             <!-- TAB 3: BAGAN SISTEM GUGUR -->
             <section id="tab-knockout" class="tab-content space-y-5 hidden">
                 <div class="bg-slate-900 p-4 rounded-2xl border border-slate-800 shadow-xl flex flex-wrap items-center justify-between gap-3">
-                    <div><h2 class="font-extrabold text-base text-white flex items-center gap-2"><i class="ph-bold ph-git-fork accent-text"></i> Bagan Sistem Gugur (Standar PBSI)</h2><p class="text-[11px] text-slate-400">Klik kotak partai untuk input skor, jadwal jam, atau lempar ke Court.</p></div>
+                    <div><h2 class="font-extrabold text-base text-white flex items-center gap-2"><i class="ph-bold ph-git-fork accent-text"></i> Bagan Sistem Gugur (Standar PBSI)</h2><p class="text-[11px] text-slate-400">Klik kotak partai untuk input skor, jadwal jam, atau lempar ke Court.</p><p id="bracketStaleNote" class="hidden text-[11px] text-amber-300 font-semibold mt-1 max-w-xl"></p></div>
                     <div class="flex flex-wrap items-center gap-2">
                         <button type="button" onclick="generateKnockoutBracket(true)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5"><i class="ph-bold ph-shuffle accent-text"></i> Acak Drawing</button>
                         <button type="button" onclick="generateKnockoutBracket(false)" class="accent-bg hover:brightness-95 text-slate-950 px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5"><i class="ph-bold ph-play"></i> Generate Bagan</button>
@@ -516,6 +525,11 @@
                                 <label class="block text-xs font-bold text-slate-400 mb-1">Hari & Rentang Tanggal</label>
                                 <input type="text" id="setDateRange" value="Min, 08 - Jum, 13 Nov 2026" placeholder="Contoh: Sab, 14 - Min, 15 Nov 2026" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-white">
                             </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-400 mb-1">Website Turnamen (Opsional)</label>
+                            <input type="text" id="setWebsite" placeholder="Contoh: www.satsetopen.id (kosongkan jika tidak ada)" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-[#ccff00]">
+                            <p class="text-[10px] text-slate-500 mt-1">Tampil di header kanan hasil Cetak Bagan PDF. Jika dikosongkan, tertulis "-".</p>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
@@ -755,11 +769,9 @@
                             <div class="border-b border-slate-800 pb-2 flex items-center justify-between gap-2">
                                 <div>
                                     <h2 class="text-sm font-extrabold text-white flex items-center gap-1.5"><i class="ph-bold ph-shield-check text-amber-400"></i> 7. Footer & Link Landing Page</h2>
-                                    <p class="text-[11px] text-slate-400">Dilindungi PIN Developer (tidak dapat diubah penyewa).</p>
+                                    <p class="text-[11px] text-slate-400">Dikelola oleh SATSET TECH dan tidak dapat diubah penyewa (hanya-baca).</p>
                                 </div>
-                                <button type="button" id="btnToggleDeveloperLock" onclick="promptDeveloperUnlock()" class="bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded-lg text-[10px] font-extrabold flex items-center gap-1 shrink-0">
-                                    <i class="ph-bold ph-lock-simple"></i> <span>Terkunci</span>
-                                </button>
+                                <span class="bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded-lg text-[10px] font-extrabold flex items-center gap-1 shrink-0"><i class="ph-bold ph-lock-simple"></i> Dikelola SATSET TECH</span>
                             </div>
                             <div id="developerLockedInputs" class="space-y-3 opacity-60 pointer-events-none select-none">
                                 <div>
@@ -1124,9 +1136,10 @@
                 <button type="button" onclick="closeScoreModal()" class="text-slate-400 hover:text-white shrink-0"><i class="ph-bold ph-x text-lg"></i></button>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-center">
-                <div class="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800 flex flex-col justify-center"><span class="text-[10px] text-slate-400 block font-bold uppercase">Team 1</span><span id="modal-p1-name" class="font-bold text-xs text-white block mt-1 leading-snug break-words">Player 1</span></div>
-                <div class="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800 flex flex-col justify-center"><span class="text-[10px] text-slate-400 block font-bold uppercase">Team 2</span><span id="modal-p2-name" class="font-bold text-xs text-white block mt-1 leading-snug break-words">Player 2</span></div>
+                <div class="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800 flex flex-col justify-center"><span class="text-[10px] text-slate-400 block font-bold uppercase">Team 1</span><span id="modal-p1-name" class="font-bold text-xs text-white block mt-1 leading-snug break-words">Player 1</span><input type="text" id="modal-p1-edit" placeholder="Edit nama Team 1..." class="w-full mt-2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-[#ccff00]"></div>
+                <div class="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800 flex flex-col justify-center"><span class="text-[10px] text-slate-400 block font-bold uppercase">Team 2</span><span id="modal-p2-name" class="font-bold text-xs text-white block mt-1 leading-snug break-words">Player 2</span><input type="text" id="modal-p2-edit" placeholder="Edit nama Team 2..." class="w-full mt-2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-[#ccff00]"></div>
             </div>
+            <button type="button" onclick="saveModalPlayerNames()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold py-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1.5"><i class="ph-bold ph-pencil-simple accent-text"></i> Simpan Perubahan Nama Pemain</button>
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-slate-950 p-3.5 rounded-xl border border-slate-800">
                 <div class="min-w-0 sm:col-span-4"><label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Hari & Tanggal OOP</label><input type="date" id="modal-oop-date" onchange="updateModalDayPreview(); refreshModalTimeOptions();" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"><span id="modal-oop-day-preview" class="block text-[10px] accent-text font-bold mt-1 truncate"></span></div>
                 <div class="min-w-0 sm:col-span-4">
@@ -1162,6 +1175,10 @@
                     <div><label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Linesman 4</label><input type="text" id="modal-linesman-4" placeholder="Nama Linesman 4" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-[#ccff00]"></div>
                 </div>
             </div>
+            <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 flex items-center justify-between gap-3">
+                <div><label for="modal-shuttlecock" class="block text-[10px] font-extrabold uppercase accent-text tracking-wider">Shuttlecock Terpakai</label><span class="text-[10px] text-slate-500">Jumlah shuttlecock yang dipakai di partai ini</span></div>
+                <input type="number" id="modal-shuttlecock" min="0" step="1" placeholder="0" class="w-24 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono font-bold text-center focus:outline-none focus:border-[#ccff00]">
+            </div>
             <div class="flex gap-2">
                 <button type="button" onclick="saveMatchScheduleAndCourt()" class="flex-1 bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 font-bold py-2 rounded-xl text-xs">Simpan OOP, Court & Perangkat</button>
                 <button type="button" onclick="printSingleMatchSlip()" class="bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5"><i class="ph-bold ph-printer"></i> Match Slip Wasit</button>
@@ -1187,6 +1204,122 @@
     <script>
         function safeGetLocal(k, fb = null) { try { return localStorage.getItem(k) || fb; } catch (e) { return fb; } }
         function safeSetLocal(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+        // ===== Token sesi admin (autentikasi aksi tulis ke Google Apps Script) =====
+        const _nativeFetch = window.fetch.bind(window);
+        let adminToken = '';
+        let adminCredCache = null;
+        let authExpiredBusy = false, lastAuthRetryAt = 0;
+        window.fetch = function (input, init) {
+            const pr = _nativeFetch(input, init);
+            try {
+                const isPost = init && String(init.method || '').toUpperCase() === 'POST';
+                const su = tournamentMeta && tournamentMeta.scriptUrl;
+                if (isPost && su && typeof input === 'string' && input.indexOf(su) === 0) {
+                    pr.then(r => r.clone().json()).then(j => { if (j && j.code === 'AUTH_REQUIRED') handleAdminAuthExpired(); }).catch(() => {});
+                }
+            } catch (e) {}
+            return pr;
+        };
+        function getAdminToken() { if (!adminToken) adminToken = safeGetSession('satset_admin_token') || ''; return adminToken; }
+        function setAdminToken(t) { adminToken = t || ''; if (t) safeSetSession('satset_admin_token', t); else safeRemoveSession('satset_admin_token'); }
+        function getAdminGetUrl() {
+            const base = tournamentMeta.scriptUrl, t = getAdminToken();
+            return t ? base + (base.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(t) : base;
+        }
+        function warnDefaultCredsOnce() {
+            if (safeGetSession('satset_warned_defaults')) return;
+            safeSetSession('satset_warned_defaults', '1');
+            setTimeout(() => alert('⚠ KEAMANAN: Server masih memakai password / Master PIN bawaan.\nSegera ganti di menu Pengaturan agar data turnamen tidak bisa diubah pihak lain.'), 700);
+        }
+        // ===== Lupa password: reset dengan kode sekali pakai dari SATSET TECH =====
+        function closeForgotPasswordModal() { const m = document.getElementById('forgotPwModal'); if (m) m.remove(); }
+        function openForgotPasswordModal() {
+            closeForgotPasswordModal();
+            const url = (tournamentMeta && tournamentMeta.scriptUrl) || '';
+            const m = document.createElement('div');
+            m.id = 'forgotPwModal';
+            m.className = 'fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-[200] flex items-center justify-center p-4';
+            m.innerHTML = `
+                <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 space-y-3 shadow-2xl max-h-[92vh] overflow-y-auto">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-extrabold text-white text-base">Reset Password dengan Kode</h3>
+                        <button type="button" onclick="closeForgotPasswordModal()" class="text-slate-400 hover:text-white"><i class="ph-bold ph-x"></i></button>
+                    </div>
+                    <p class="text-[11px] text-slate-400">Hubungi SATSET TECH untuk mendapat <strong>kode reset</strong> (berlaku 15 menit, sekali pakai). Setelah itu buat username dan password baru di bawah ini. SATSET TECH tidak pernah melihat password Anda.</p>
+                    <input type="text" id="fpUrl" value="${escapeHtml(url)}" placeholder="URL Web App (/exec), isi jika kosong" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white ${url ? 'hidden' : ''}">
+                    <input type="text" id="fpCode" maxlength="12" placeholder="Kode reset (8 karakter)" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-sm text-white font-mono tracking-widest uppercase text-center">
+                    <input type="text" id="fpUser" placeholder="Username baru" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white">
+                    <input type="password" id="fpPass" placeholder="Password baru (minimal 6 karakter)" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white">
+                    <input type="password" id="fpPin" placeholder="Master PIN baru (opsional, minimal 4 karakter)" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white">
+                    <p id="fpMsg" class="text-[11px] font-bold hidden"></p>
+                    <div class="flex gap-2 pt-1">
+                        <button type="button" onclick="closeForgotPasswordModal()" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold py-2.5 rounded-xl text-xs">Batal</button>
+                        <button type="button" id="fpSubmit" onclick="submitForgotPassword()" class="flex-1 accent-bg text-slate-950 font-extrabold py-2.5 rounded-xl text-xs">Reset Password</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(m);
+        }
+        async function submitForgotPassword() {
+            const msg = document.getElementById('fpMsg'), btn = document.getElementById('fpSubmit');
+            const say = (t, ok) => { msg.textContent = t; msg.className = 'text-[11px] font-bold ' + (ok ? 'text-emerald-400' : 'text-red-400'); };
+            const url = (document.getElementById('fpUrl').value || '').trim();
+            const code = document.getElementById('fpCode').value.trim().toUpperCase();
+            const nu = document.getElementById('fpUser').value.trim(), np = document.getElementById('fpPass').value, pin = document.getElementById('fpPin').value;
+            if (!/^https?:\/\//i.test(url)) return say('URL Web App belum diisi atau tidak valid.', false);
+            if (!code) return say('Masukkan kode reset.', false);
+            if (!nu || np.length < 6) return say('Username wajib diisi dan password minimal 6 karakter.', false);
+            if (pin && pin.length < 4) return say('Master PIN minimal 4 karakter.', false);
+            btn.disabled = true; btn.textContent = 'Memproses...';
+            try {
+                const res = await _nativeFetch(url, { method: 'POST', body: JSON.stringify({ action: 'resetWithCode', code, newUser: nu, newPass: np, newMasterPin: pin || '' }) });
+                const d = await res.json();
+                if (d.status === 'ok') {
+                    safeSetLocal('satset_auth_user', nu); safeSetLocal('satset_auth_pass', np);
+                    if (pin) safeSetLocal('satset_master_pin', pin);
+                    if (tournamentMeta && !tournamentMeta.scriptUrl) tournamentMeta.scriptUrl = url;
+                    const lu = document.getElementById('loginUser'), lp = document.getElementById('loginPass');
+                    if (lu) lu.value = nu; if (lp) lp.value = '';
+                    say('Berhasil! Silakan login dengan username dan password baru.', true);
+                    setTimeout(closeForgotPasswordModal, 1800);
+                } else say(d.message || 'Reset gagal.', false);
+            } catch (e) { say('Tidak dapat terhubung ke server. Periksa koneksi internet.', false); }
+            btn.disabled = false; btn.textContent = 'Reset Password';
+        }
+
+        async function acquireAdminToken(u, p) {
+            if (!tournamentMeta || !tournamentMeta.scriptUrl) return false;
+            try {
+                const res = await _nativeFetch(tournamentMeta.scriptUrl, { method: 'POST', body: JSON.stringify({ action: 'verifyAuth', user: u, pass: p, pin: p }) });
+                const d = await res.json();
+                if (d.status === 'ok' && d.token) {
+                    setAdminToken(d.token); adminCredCache = { u, p };
+                    if (d.usingDefaults) warnDefaultCredsOnce();
+                    return true;
+                }
+            } catch (e) {}
+            return false;
+        }
+        async function handleAdminAuthExpired() {
+            if (authExpiredBusy) return;
+            authExpiredBusy = true;
+            try {
+                const recentlyRetried = (Date.now() - lastAuthRetryAt) < 20000;
+                if (!recentlyRetried) {
+                    const cred = adminCredCache || { u: getStoredUser(), p: getStoredPass() };
+                    let ok = await acquireAdminToken(cred.u, cred.p);
+                    if (!ok) ok = await acquireAdminToken(cred.u, getStoredMasterPin());
+                    if (ok) {
+                        lastAuthRetryAt = Date.now();
+                        if (typeof updateSyncBadgeUI === 'function') updateSyncBadgeUI('Sesi server diperbarui', true);
+                        setTimeout(() => { try { syncLiveStateToSheets(); } catch (e) {} }, 300);
+                        return;
+                    }
+                }
+                alert('Sesi admin ke server berakhir atau kredensial tidak cocok.\nSilakan login ulang agar sinkronisasi ke Google Sheets berjalan.');
+                handleLogout(false);
+            } finally { authExpiredBusy = false; }
+        }
+
         function safeGetSession(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
         function safeSetSession(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
         function safeRemoveSession(k) { try { sessionStorage.removeItem(k); } catch (e) {} }
@@ -1194,7 +1327,6 @@
         const DEFAULT_USER = 'admin';
         const DEFAULT_PASS = 'admin2026';
         const DEFAULT_MASTER_PIN = '123456';
-        const DEVELOPER_OWNER_PIN = '281020';
         const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 
         let idleTimer = null;
@@ -1206,7 +1338,8 @@
             club:     { enabled: true,  required: true,  label: 'Asal Klub / PB' },
             whatsapp: { enabled: true,  required: true,  label: 'Nomor WhatsApp Aktif' },
             seed:     { enabled: true,  required: false, label: 'Nomor Unggulan / Seed (Form Admin)' },
-            photo:    { enabled: true,  required: false, label: 'Upload Bukti Pembayaran / Foto Atlet' }
+            photo:    { enabled: true,  required: false, label: 'Upload Foto Atlet / Peserta' },
+            paymentProof: { enabled: true, required: false, label: 'Upload Bukti Pembayaran' }
         };
         function getRegFieldConfig() {
             const saved = (tournamentMeta && tournamentMeta.regFieldsConfig) ? tournamentMeta.regFieldsConfig : {};
@@ -1344,6 +1477,13 @@
             const btn = document.getElementById('loginSubmitBtn');
 
             if (u === getStoredUser() && (p === getStoredPass() || p === getStoredMasterPin())) {
+                if (tournamentMeta && tournamentMeta.scriptUrl) {
+                    btn.disabled = true;
+                    btn.innerHTML = `<i class="ph-bold ph-spinner animate-spin text-lg"></i> Menghubungkan server...`;
+                    await acquireAdminToken(u, p);
+                    btn.disabled = false;
+                    btn.innerHTML = `<i class="ph-bold ph-sign-in text-lg"></i> Masuk ke Dashboard`;
+                }
                 unlockDashboard();
                 return;
             }
@@ -1354,6 +1494,7 @@
                     const res = await fetch(tournamentMeta.scriptUrl, { method: 'POST', body: JSON.stringify({ action: 'verifyAuth', user: u, pass: p, pin: p }) });
                     const data = await res.json();
                     if (data.status === 'ok') {
+                        if (data.token) { setAdminToken(data.token); adminCredCache = { u, p }; if (data.usingDefaults) warnDefaultCredsOnce(); }
                         safeSetLocal('satset_auth_user', u);
                         if (p !== getStoredMasterPin()) safeSetLocal('satset_auth_pass', p);
                         unlockDashboard();
@@ -1381,6 +1522,7 @@
         function handleLogout(isAutoLock = false) {
             clearTimeout(idleTimer);
             memoryLoggedIn = false;
+            setAdminToken(''); adminCredCache = null;
             safeRemoveSession('satset_admin_logged');
             document.getElementById('loginPass').value = '';
             document.getElementById('loginError').classList.add('hidden');
@@ -1448,6 +1590,7 @@
             renderCourtVenueInputs();
             document.getElementById('setCity').value = tournamentMeta.city;
             document.getElementById('setDateRange').value = tournamentMeta.dateRange;
+            if (document.getElementById('setWebsite')) document.getElementById('setWebsite').value = tournamentMeta.website || '';
             document.getElementById('scriptUrl').value = tournamentMeta.scriptUrl || '';
             if (document.getElementById('setCustomPublicUrl')) document.getElementById('setCustomPublicUrl').value = tournamentMeta.customPublicUrl || '';
             if (document.getElementById('setRegOpen')) document.getElementById('setRegOpen').value = tournamentMeta.regOpen || 'OPEN';
@@ -1503,7 +1646,7 @@
             if (!tournamentMeta.scriptUrl) return;
             updateSyncBadgeUI('Menyimpan...', false);
             try {
-                await fetch(tournamentMeta.scriptUrl, { method: 'POST', body: JSON.stringify({ action: 'syncClassParticipants', className: clsName, participants: participantsData[clsName] || [] }) });
+                await fetch(tournamentMeta.scriptUrl, { method: 'POST', body: JSON.stringify({ token: getAdminToken(), action: 'syncClassParticipants', className: clsName, participants: participantsData[clsName] || [] }) });
                 updateSyncBadgeUI('Tersinkron', true);
             } catch (err) {
                 markPendingSync(true);
@@ -1552,6 +1695,7 @@
                 await fetch(tournamentMeta.scriptUrl, {
                     method: 'POST',
                     body: JSON.stringify({
+                        token: getAdminToken(),
                         action: 'syncLiveState',
                         eventName: tournamentMeta.eventName,
                         venueLocation: getDefaultVenueName(),
@@ -1640,10 +1784,20 @@
             if (!tournamentMeta.scriptUrl) return alert('Isi Web App URL filter.gs terlebih dahulu!');
             updateSyncBadgeUI('Menarik data...', false);
             try {
-                const res = await fetch(tournamentMeta.scriptUrl);
+                const res = await fetch(getAdminGetUrl());
                 const data = await res.json();
+                if (data.status === 'ok' && data.authenticated === false) {
+                    await handleAdminAuthExpired();
+                    updateSyncBadgeUI('Sesi server berakhir', false);
+                    return;
+                }
                 if (data.status === 'ok') {
                     if (data.eventName) tournamentMeta.eventName = data.eventName;
+                    if (data.agencyConfig && typeof data.agencyConfig === 'object') {
+                        tournamentMeta.agencyConfig = data.agencyConfig;
+                        const agMap = { setAgencyName: data.agencyConfig.name, setAgencyUrl: data.agencyConfig.url, setAgencyWa: data.agencyConfig.wa };
+                        Object.keys(agMap).forEach(id => { const el = document.getElementById(id); if (el) el.value = agMap[id] || ''; });
+                    }
                     if (Array.isArray(data.venueList) && data.venueList.length > 0) tournamentMeta.venueList = data.venueList;
                     if (data.venueLocation) tournamentMeta.venueLocation = data.venueLocation;
                     if (data.courtVenues) tournamentMeta.courtVenues = data.courtVenues;
@@ -1737,7 +1891,7 @@
             try {
                 await fetch(tournamentMeta.scriptUrl, {
                     method: 'POST',
-                    body: JSON.stringify({ action: 'archiveClassSheet', className: clsName })
+                    body: JSON.stringify({ token: getAdminToken(), action: 'archiveClassSheet', className: clsName })
                 });
             } catch (err) {}
         }
@@ -1762,7 +1916,7 @@
             updateDashboardCounts(); renderParticipants(); renderKnockoutBracket(); renderLiveReport(); renderIDCards();
         }
 
-        function changeCourtCount(count) { courtCount = parseInt(count); saveAllToStorage(); renderCourtVenueInputs(); updateDashboardCounts(); renderLiveReport(); syncLiveStateToSheets(); }
+        function changeCourtCount(count) { courtCount = parseInt(count); saveAllToStorage(); renderCourtVenueInputs(); updateDashboardCounts(); renderLiveReport(); if (typeof populateManualCallDropdowns === 'function' && document.getElementById('callManualCourtSelect')) populateManualCallDropdowns(); syncLiveStateToSheets(); }
 
         function switchTab(tabId) {
             toggleMobileSidebar(false);
@@ -1786,7 +1940,20 @@
             document.getElementById('tab-count-participant').innerText = totalAll;
             document.getElementById('dash-court-status').innerText = `${courtCount} Court Active`;
             const activeB = knockoutBracketData[activeCategory];
-            document.getElementById('dash-bracket-status').innerText = activeB ? `Bagan ${activeB.slots} Slot` : `Belum Digenerate`;
+            let missingInBracket = 0;
+            if (activeB && activeB.rounds && activeB.rounds[0]) {
+                const inB = new Set();
+                activeB.rounds[0].matches.forEach(m => { [m.player1, m.player2].forEach(x => { if (x && !x.isBye) inB.add(x.id); }); });
+                missingInBracket = list.filter(pp => !inB.has(pp.id)).length;
+            }
+            document.getElementById('dash-bracket-status').innerText = activeB ? `Bagan ${activeB.slots} Slot${missingInBracket ? ` • ${missingInBracket} peserta belum masuk` : ''}` : `Belum Digenerate`;
+            const staleNote = document.getElementById('bracketStaleNote');
+            if (staleNote) {
+                if (missingInBracket > 0) {
+                    staleNote.classList.remove('hidden');
+                    staleNote.innerText = `⚠ ${missingInBracket} peserta belum masuk bagan. Klik "Generate Bagan": peserta baru mengisi slot Bye yang tersedia, jadwal & skor yang sudah ada tetap dipertahankan.`;
+                } else staleNote.classList.add('hidden');
+            }
         }
 
         let pendingSeedAction = null;
@@ -2297,7 +2464,59 @@
             );
         }
 
-        function deleteParticipant(id) { participantsData[activeCategory] = participantsData[activeCategory].filter(p => p.id !== id); saveAllToStorage(); updateDashboardCounts(); renderParticipants(); syncClassToSheets(activeCategory); }
+        // Hapus peserta dari bagan yang sudah ada (tanpa generate ulang)
+        function removeParticipantFromBracket(cls, id) {
+            const b = knockoutBracketData[cls];
+            if (!b || !Array.isArray(b.rounds)) return;
+            const affected = new Set();
+            const hasId = (o) => o && o.id === id;
+            b.rounds.forEach((round, rIdx) => {
+                round.matches.forEach((m, mIdx) => {
+                    if (!hasId(m.player1) && !hasId(m.player2) && !hasId(m.winner)) return;
+                    affected.add(`${rIdx}_${mIdx}`);
+                    if (rIdx === 0) {
+                        const wasWinner = hasId(m.winner);
+                        if (hasId(m.player1)) m.player1 = { id: 'BYE-DEL-' + id, name: 'Bye', club: '', isBye: true };
+                        if (hasId(m.player2)) m.player2 = { id: 'BYE-DEL-' + id + '-b', name: 'Bye', club: '', isBye: true };
+                        if (!m.winner || wasWinner) {
+                            m.winner = m.player2?.isBye ? m.player1 : (m.player1?.isBye ? m.player2 : null);
+                            m.winNote = 'BYE';
+                        }
+                        if (b.rounds[1]) {
+                            const nextIdx = Math.floor(mIdx / 2);
+                            const nm = b.rounds[1].matches[nextIdx];
+                            if (nm) {
+                                if (mIdx % 2 === 0) nm.player1 = m.winner || null; else nm.player2 = m.winner || null;
+                            }
+                        }
+                    } else {
+                        if (hasId(m.player1)) m.player1 = null;
+                        if (hasId(m.player2)) m.player2 = null;
+                        if (hasId(m.winner) || !m.player1 || !m.player2) {
+                            if (hasId(m.winner)) { m.winner = null; m.winNote = ''; }
+                        }
+                    }
+                });
+            });
+            // Bersihkan antrean court yang menunjuk partai terdampak
+            for (let c = 1; c <= courtCount; c++) {
+                const slot = normalizeCourtSlot(courtAssignments[c]);
+                ['active', 'pending'].forEach(k => {
+                    const ref = slot[k];
+                    if (ref && ref.cls === cls && affected.has(`${ref.rIdx}_${ref.mIdx}`)) {
+                        const mm = b.rounds[ref.rIdx]?.matches[ref.mIdx];
+                        if (!mm || !mm.player1 || !mm.player2 || mm.player1.isBye || mm.player2.isBye) slot[k] = null;
+                    }
+                });
+                courtAssignments[c] = slot;
+            }
+            saveAllToStorage();
+            renderKnockoutBracket();
+            if (typeof renderOOPTable === 'function') renderOOPTable();
+            if (typeof renderLiveReport === 'function') renderLiveReport();
+        }
+
+        function deleteParticipant(id) { participantsData[activeCategory] = participantsData[activeCategory].filter(p => p.id !== id); removeParticipantFromBracket(activeCategory, id); saveAllToStorage(); updateDashboardCounts(); renderParticipants(); syncClassToSheets(activeCategory); }
 
         function loadPresetPairs(countTarget) {
             const clubs = ["PB JAYA RAYA", "PB DJARUM", "PB EXIST", "PB MUTIARA", "PB TANGKAS", "PB SURYANAGA", "PB SGS PLN", "PB VICTORY"];
@@ -2312,6 +2531,52 @@
             participantsData[activeCategory] = generated; saveAllToStorage(); updateDashboardCounts(); renderParticipants(); syncClassToSheets(activeCategory);
         }
 
+        // ---- Generate ulang tanpa acak: jadwal & skor partai yang tidak berubah tetap dipertahankan ----
+        function bracketHasProgress(bk) {
+            return !!(bk && bk.rounds && bk.rounds.some(r => r.matches.some(m =>
+                (m.oopTime) || (m.winner && m.winNote !== 'BYE') || (m.s1_p1 || m.s1_p2 || m.s2_p1 || m.s2_p2 || m.s3_p1 || m.s3_p2))));
+        }
+        function clearCourtRefsForClass(cls, onlyKeys) {
+            for (let c = 1; c <= courtCount; c++) {
+                const slot = normalizeCourtSlot(courtAssignments[c]);
+                ['active', 'pending'].forEach(k => {
+                    const ref = slot[k];
+                    if (ref && ref.cls === cls && (!onlyKeys || onlyKeys.has(`${ref.rIdx}_${ref.mIdx}`))) slot[k] = null;
+                });
+                courtAssignments[c] = slot;
+            }
+        }
+        function carryOverBracketProgress(oldB, newB, cls) {
+            const keep = new Set(['nr', 'roundLabel', 'player1', 'player2']);
+            const sameId = (a, b2) => (a ? a.id : null) === (b2 ? b2.id : null);
+            const changed = new Set();
+            newB.rounds.forEach((round, r) => {
+                round.matches.forEach((nm, i) => {
+                    const om = oldB.rounds[r] && oldB.rounds[r].matches[i];
+                    if (!om) return;
+                    if (sameId(nm.player1, om.player1) && sameId(nm.player2, om.player2)) {
+                        Object.keys(om).forEach(k => {
+                            if (keep.has(k)) return;
+                            nm[k] = Array.isArray(om[k]) ? om[k].slice() : om[k];
+                        });
+                    } else {
+                        changed.add(`${r}_${i}`);
+                        if (typeof completedMatchesResults !== 'undefined' && om.winner && om.winNote !== 'BYE') {
+                            const rid = `${cls}_M${om.nr}`;
+                            completedMatchesResults = completedMatchesResults.filter(x => x.resultId !== rid);
+                        }
+                    }
+                });
+                if (r + 1 < newB.rounds.length) {
+                    round.matches.forEach((nm, i) => {
+                        const nxt = newB.rounds[r + 1].matches[Math.floor(i / 2)];
+                        if (i % 2 === 0) nxt.player1 = nm.winner || null; else nxt.player2 = nm.winner || null;
+                    });
+                }
+            });
+            clearCourtRefsForClass(cls, changed);
+        }
+
         function generateKnockoutBracket(shuffle = false) {
             let list = [...(participantsData[activeCategory] || [])];
             if (list.length < 2) return alert('Minimal 2 pasangan dibutuhkan!');
@@ -2319,6 +2584,11 @@
             const count = list.length;
             let targetSlots = 4;
             if (count > 4) targetSlots = 8; if (count > 8) targetSlots = 16; if (count > 16) targetSlots = 32; if (count > 32) targetSlots = 64; if (count > 64) targetSlots = 128;
+            const prevB = knockoutBracketData[activeCategory];
+            const willCarry = !!(prevB && !shuffle && prevB.slots === targetSlots);
+            if (prevB && !willCarry && bracketHasProgress(prevB)) {
+                if (!confirm(`Bagan ini sudah punya jadwal/skor yang akan DIRESET (${shuffle ? 'karena Acak Drawing' : 'karena jumlah slot berubah'}). Lanjutkan?`)) return;
+            }
             let byeCounter = 1;
             while (list.length < targetSlots) list.push({ id: 'BYE-' + byeCounter, name: `Bye ${byeCounter++}`, club: '', isBye: true });
 
@@ -2343,7 +2613,10 @@
                 rounds.push({ name: `Round ${roundIdx} (${rLabel})`, matches: nextMatches });
                 roundIdx++;
             }
-            knockoutBracketData[activeCategory] = { slots: targetSlots, rounds };
+            const newBracket = { slots: targetSlots, rounds };
+            if (willCarry) carryOverBracketProgress(prevB, newBracket, activeCategory);
+            else if (prevB) clearCourtRefsForClass(activeCategory);
+            knockoutBracketData[activeCategory] = newBracket;
             autoAdvanceByes(); saveAllToStorage(); updateDashboardCounts(); renderKnockoutBracket();
         }
 
@@ -2422,232 +2695,374 @@
             if (m) m.classList.toggle('hidden');
         }
 
-        function triggerCanvasPngDownload(canvas, filename) {
-            return new Promise((resolve) => {
-                if (canvas.toBlob) {
-                    canvas.toBlob((blob) => {
-                        if (!blob) {
-                            const fallbackLink = document.createElement('a');
-                            fallbackLink.download = filename;
-                            fallbackLink.href = canvas.toDataURL('image/png');
-                            document.body.appendChild(fallbackLink);
-                            fallbackLink.click();
-                            fallbackLink.remove();
-                            resolve();
-                            return;
-                        }
-                        const blobUrl = URL.createObjectURL(blob);
-                        const link = document.createElement('a');
-                        link.download = filename;
-                        link.href = blobUrl;
-                        document.body.appendChild(link);
-                        link.click();
-                        link.remove();
-                        setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
-                        resolve();
-                    }, 'image/png');
-                } else {
-                    const link = document.createElement('a');
-                    link.download = filename;
-                    link.href = canvas.toDataURL('image/png');
-                    document.body.appendChild(link);
-                    link.click();
-                    link.remove();
-                    resolve();
+        function triggerPngDownload(dataUrl, fileName) {
+            const link = document.createElement('a');
+            link.download = fileName;
+            link.href = dataUrl;
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            setTimeout(() => link.remove(), 100);
+        }
+
+        // html2canvas 1.4.1 tidak bisa membaca warna modern (color-mix / color() / oklch) dari tema.
+        // Di salinan (clone) saja, warna itu dikonversi ke rgba supaya capture tidak gagal.
+        async function captureBracketCanvas(wrapper) {
+            const conv = document.createElement('canvas'); conv.width = conv.height = 1;
+            const cctx = conv.getContext('2d', { willReadFrequently: true });
+            const modern = /color\(|color-mix|oklch|oklab|lab\(|lch\(|hwb\(/i;
+            const toRgba = (val) => {
+                cctx.clearRect(0, 0, 1, 1);
+                cctx.fillStyle = '#000'; cctx.fillStyle = val; cctx.fillRect(0, 0, 1, 1);
+                const d = cctx.getImageData(0, 0, 1, 1).data;
+                return `rgba(${d[0]}, ${d[1]}, ${d[2]}, ${(d[3] / 255).toFixed(3)})`;
+            };
+            const colorProps = ['color', 'backgroundColor', 'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor', 'outlineColor', 'textDecorationColor', 'fill', 'stroke'];
+            const opts = {
+                backgroundColor: '#0b0f17', scale: 2, useCORS: true, logging: false,
+                onclone: (clonedDoc) => {
+                    const cw = clonedDoc.getElementById('bracketCaptureWrapper');
+                    if (!cw) return;
+                    const view = clonedDoc.defaultView;
+                    [cw, ...cw.querySelectorAll('*')].forEach(el => {
+                        let cs; try { cs = view.getComputedStyle(el); } catch (e) { return; }
+                        colorProps.forEach(pr => {
+                            const v = cs[pr];
+                            if (v && modern.test(v)) { try { el.style.setProperty(pr.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), toRgba(v), 'important'); } catch (e) {} }
+                        });
+                        if (cs.boxShadow && modern.test(cs.boxShadow)) el.style.setProperty('box-shadow', 'none', 'important');
+                        if (cs.backgroundImage && modern.test(cs.backgroundImage)) el.style.setProperty('background-image', 'none', 'important');
+                        if (cs.textShadow && modern.test(cs.textShadow)) el.style.setProperty('text-shadow', 'none', 'important');
+                    });
+                    // Pastikan seluruh isi bagan (termasuk bagian yang tergulung horizontal) ikut tertangkap
+                    cw.style.setProperty('overflow', 'visible', 'important');
+                    cw.style.setProperty('width', cw.scrollWidth + 'px', 'important');
                 }
-            });
+            };
+            opts.windowWidth = Math.max(document.documentElement.clientWidth, wrapper.scrollWidth + 80);
+            return await html2canvas(wrapper, opts);
         }
 
         async function exportBracketPNG(parts = 1) {
             const menu = document.getElementById('pngSplitMenu');
             if (menu) menu.classList.add('hidden');
-            if (!knockoutBracketData[activeCategory]) {
-                return alert('Bagan belum digenerate!');
-            }
             const wrapper = document.getElementById('bracketCaptureWrapper');
             if (!wrapper) return;
-            if (typeof html2canvas === 'undefined') {
-                return alert('Library html2canvas belum siap. Pastikan koneksi internet aktif lalu muat ulang halaman.');
-            }
+            let fullCanvas;
             try {
-                const fullWidth = Math.max(wrapper.scrollWidth, wrapper.offsetWidth);
-                const fullHeight = Math.max(wrapper.scrollHeight, wrapper.offsetHeight);
-                const fullCanvas = await html2canvas(wrapper, {
-                    backgroundColor: '#0b0f17',
-                    scale: 2,
-                    useCORS: true,
-                    width: fullWidth,
-                    height: fullHeight,
-                    windowWidth: fullWidth + 80,
-                    windowHeight: fullHeight + 80,
-                    onclone: (clonedDoc) => {
-                        const accentHex = (tournamentMeta?.themeConfig?.accent) || '#ccff00';
-                        clonedDoc.querySelectorAll('style').forEach(st => {
-                            if (st.textContent && st.textContent.includes('color-mix')) {
-                                st.textContent = st.textContent.replace(/color-mix\([^;{}]+\)/g, 'rgba(204, 255, 0, 0.22)');
-                            }
-                        });
-                        const clonedWrap = clonedDoc.getElementById('bracketCaptureWrapper');
-                        if (clonedWrap) {
-                            clonedWrap.style.overflow = 'visible';
-                            clonedWrap.style.width = fullWidth + 'px';
-                        }
-                        clonedDoc.querySelectorAll('.ts-winner-row').forEach(row => {
-                            row.style.backgroundColor = 'rgba(204, 255, 0, 0.22)';
-                            row.style.borderLeft = `3px solid ${accentHex}`;
-                        });
-                    }
-                });
-                const safeCatName = activeCategory.replace(/\s+/g, '_');
-                if (parts <= 1) {
-                    await triggerCanvasPngDownload(fullCanvas, `BAGAN_${safeCatName}_FULL.png`);
-                    return;
-                }
-                const headerHeight = 110;
-                const sliceHeight = Math.ceil(fullCanvas.height / parts);
-                for (let i = 0; i < parts; i++) {
-                    const sy = i * sliceHeight;
-                    const sh = Math.min(sliceHeight, fullCanvas.height - sy);
-                    if (sh <= 0) break;
-                    const pageCanvas = document.createElement('canvas');
-                    pageCanvas.width = fullCanvas.width;
-                    pageCanvas.height = sh + headerHeight;
-                    const ctx = pageCanvas.getContext('2d');
-                    ctx.fillStyle = '#0b0f17';
-                    ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-                    ctx.fillStyle = '#111827';
-                    ctx.fillRect(0, 0, pageCanvas.width, headerHeight - 8);
-                    ctx.fillStyle = '#ccff00';
-                    ctx.fillRect(0, headerHeight - 8, pageCanvas.width, 4);
-                    ctx.fillStyle = '#ffffff';
-                    ctx.font = 'bold 32px sans-serif';
-                    ctx.fillText(`${tournamentMeta.eventName || 'SATSET BADMINTON OPEN'} — ${activeCategory}`, 32, 46);
-                    ctx.fillStyle = '#94a3b8';
-                    ctx.font = 'bold 22px sans-serif';
-                    ctx.fillText(`${getDefaultVenueName()} • ${tournamentMeta.dateRange || ''}`, 32, 82);
-                    ctx.fillStyle = '#ccff00';
-                    ctx.textAlign = 'right';
-                    ctx.fillText(`Halaman ${i + 1} dari ${parts}`, pageCanvas.width - 32, 64);
-                    ctx.textAlign = 'left';
-
-                    ctx.drawImage(fullCanvas, 0, sy, fullCanvas.width, sh, 0, headerHeight, fullCanvas.width, sh);
-                    await triggerCanvasPngDownload(pageCanvas, `BAGAN_${safeCatName}_BAGIAN_${i + 1}_DARI_${parts}.png`);
-                    await new Promise(r => setTimeout(r, 300));
-                }
+                fullCanvas = await captureBracketCanvas(wrapper);
             } catch (err) {
-                console.error('Export PNG error:', err);
-                alert('Gagal mengexport gambar bagan PNG: ' + (err && err.message ? err.message : err));
+                console.error('Export PNG gagal:', err);
+                alert('Export PNG gagal: ' + (err && err.message ? err.message : err));
+                return;
+            }
+            if (parts <= 1) {
+                triggerPngDownload(fullCanvas.toDataURL('image/png'), `BAGAN_${activeCategory.replace(/\s+/g, '_')}_FULL.png`);
+                return;
+            }
+            const headerHeight = 110;
+            const sliceHeight = Math.ceil(fullCanvas.height / parts);
+            for (let i = 0; i < parts; i++) {
+                const sy = i * sliceHeight;
+                const sh = Math.min(sliceHeight, fullCanvas.height - sy);
+                if (sh <= 0) break;
+                const pageCanvas = document.createElement('canvas');
+                pageCanvas.width = fullCanvas.width;
+                pageCanvas.height = sh + headerHeight;
+                const ctx = pageCanvas.getContext('2d');
+                ctx.fillStyle = '#0b0f17';
+                ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+                // Top Brand & Event Header
+                ctx.fillStyle = '#111827';
+                ctx.fillRect(0, 0, pageCanvas.width, headerHeight - 8);
+                ctx.fillStyle = '#ccff00';
+                ctx.fillRect(0, headerHeight - 8, pageCanvas.width, 4);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 32px sans-serif';
+                ctx.fillText(`${tournamentMeta.eventName || 'SATSET BADMINTON OPEN'} — ${activeCategory}`, 32, 46);
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = 'bold 22px sans-serif';
+                ctx.fillText(`${getDefaultVenueName()} • ${tournamentMeta.dateRange || ''}`, 32, 82);
+                ctx.fillStyle = '#ccff00';
+                ctx.textAlign = 'right';
+                ctx.fillText(`Halaman ${i + 1} dari ${parts}`, pageCanvas.width - 32, 64);
+                ctx.textAlign = 'left';
+
+                ctx.drawImage(fullCanvas, 0, sy, fullCanvas.width, sh, 0, headerHeight, fullCanvas.width, sh);
+                triggerPngDownload(pageCanvas.toDataURL('image/png'), `BAGAN_${activeCategory.replace(/\s+/g, '_')}_BAGIAN_${i + 1}_DARI_${parts}.png`);
+                await new Promise(r => setTimeout(r, 400));
             }
         }
 
+        // ===== Cetak Bagan PDF: pilih kelas (aktif / beberapa), venue & footer =====
+        function getPrintBracketOpts() {
+            let o = {};
+            try { o = JSON.parse(safeGetLocal('satset_print_bracket_opts', '{}')) || {}; } catch (e) { o = {}; }
+            return Object.assign({ mode: 'active', venueMode: 'setting', venueCustom: '', footer: 'text' }, o);
+        }
+        function closePrintBracketModal() { const m = document.getElementById('printBracketModal'); if (m) m.remove(); }
+        function togglePbClassList() {
+            const mode = document.getElementById('pbMode').value;
+            document.getElementById('pbClassList').classList.toggle('hidden', mode !== 'multi');
+        }
+        function togglePbVenueCustom() {
+            document.getElementById('pbVenueCustom').classList.toggle('hidden', document.getElementById('pbVenueMode').value !== 'custom');
+        }
+        function pbSelectAllClasses(checked) {
+            document.querySelectorAll('#pbClassList input[type=checkbox].pb-class').forEach(cb => { if (!cb.disabled) cb.checked = checked; });
+        }
         function printBracketPBSI() {
-            const b = knockoutBracketData[activeCategory];
-            if (!b) return alert('Bagan belum digenerate!');
+            closePrintBracketModal();
+            const o = getPrintBracketOpts();
+            const withBracket = classesList.filter(c => knockoutBracketData[c]);
+            if (!withBracket.length) return alert('Bagan belum digenerate!');
+            const venueSetting = getDefaultVenueName() || '';
+            const classRows = classesList.map(c => {
+                const has = !!knockoutBracketData[c];
+                const checked = has && (c === activeCategory);
+                return `<label class="flex items-center gap-2 text-xs ${has ? 'text-slate-200' : 'text-slate-600'} py-1"><input type="checkbox" class="pb-class accent-[#ccff00]" value="${escapeHtml(c)}" ${checked ? 'checked' : ''} ${has ? '' : 'disabled'}> <span>${escapeHtml(c)}${has ? '' : ' (belum digenerate)'}</span></label>`;
+            }).join('');
+            const m = document.createElement('div');
+            m.id = 'printBracketModal';
+            m.className = 'fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-[60] flex items-center justify-center p-4';
+            m.innerHTML = `
+                <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-extrabold text-white text-base flex items-center gap-2"><i class="ph-bold ph-printer accent-text"></i> Cetak Bagan PDF</h3>
+                        <button type="button" onclick="closePrintBracketModal()" class="text-slate-400 hover:text-white"><i class="ph-bold ph-x"></i></button>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 mb-1">Kelas yang dicetak</label>
+                        <select id="pbMode" onchange="togglePbClassList()" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white">
+                            <option value="active" ${o.mode === 'active' ? 'selected' : ''}>Kelas aktif saja (${escapeHtml(activeCategory)})</option>
+                            <option value="multi" ${o.mode === 'multi' ? 'selected' : ''}>Beberapa kelas (pilih sendiri)</option>
+                        </select>
+                        <div id="pbClassList" class="${o.mode === 'multi' ? '' : 'hidden'} mt-2 bg-slate-950 border border-slate-800 rounded-xl p-3 max-h-48 overflow-y-auto">
+                            <div class="flex gap-3 mb-1.5 text-[11px]">
+                                <button type="button" onclick="pbSelectAllClasses(true)" class="accent-text font-bold">Pilih semua</button>
+                                <button type="button" onclick="pbSelectAllClasses(false)" class="text-slate-400 font-bold">Kosongkan</button>
+                            </div>
+                            ${classRows}
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 mb-1">Venue di header</label>
+                        <select id="pbVenueMode" onchange="togglePbVenueCustom()" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white">
+                            <option value="setting" ${o.venueMode === 'setting' ? 'selected' : ''}>Ikuti pengaturan GOR (${escapeHtml(venueSetting || '-')})</option>
+                            <option value="none" ${o.venueMode === 'none' ? 'selected' : ''}>Tanpa venue (dikosongkan)</option>
+                            <option value="custom" ${o.venueMode === 'custom' ? 'selected' : ''}>Isi manual</option>
+                        </select>
+                        <input type="text" id="pbVenueCustom" value="${escapeHtml(o.venueCustom || '')}" placeholder="Nama venue untuk cetakan ini" class="${o.venueMode === 'custom' ? '' : 'hidden'} mt-2 w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 mb-1">Footer</label>
+                        <select id="pbFooter" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white">
+                            <option value="text" ${o.footer === 'text' ? 'selected' : ''}>Garis + tulisan (nama event & halaman)</option>
+                            <option value="line" ${o.footer === 'line' ? 'selected' : ''}>Garis panjang saja</option>
+                            <option value="none" ${o.footer === 'none' ? 'selected' : ''}>Tanpa footer</option>
+                        </select>
+                    </div>
+                    <p class="text-[10px] text-slate-500">Website di header kanan mengikuti Pengaturan &rarr; "1. Identitas Turnamen & Lokasi GOR" &rarr; Website Turnamen (opsional). Orientasi cetak otomatis Portrait.</p>
+                    <div class="flex gap-2 pt-1">
+                        <button type="button" onclick="closePrintBracketModal()" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold py-2.5 rounded-xl text-xs">Batal</button>
+                        <button type="button" onclick="runPrintBracket()" class="flex-1 accent-bg text-slate-950 font-extrabold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5"><i class="ph-bold ph-printer"></i> Cetak / Simpan PDF</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(m);
+        }
+
+        function runPrintBracket() {
+            const mode = document.getElementById('pbMode').value;
+            let classes = [];
+            if (mode === 'multi') classes = [...document.querySelectorAll('#pbClassList input.pb-class:checked')].map(cb => cb.value);
+            else classes = [activeCategory];
+            classes = classes.filter(c => knockoutBracketData[c]);
+            if (!classes.length) return alert(mode === 'multi' ? 'Pilih minimal satu kelas yang sudah digenerate.' : 'Bagan kelas aktif belum digenerate!');
+            const o = {
+                mode, venueMode: document.getElementById('pbVenueMode').value,
+                venueCustom: document.getElementById('pbVenueCustom').value.trim(),
+                footer: document.getElementById('pbFooter').value
+            };
+            safeSetLocal('satset_print_bracket_opts', JSON.stringify(o));
+            closePrintBracketModal();
+            printBracketClasses(classes, o);
+        }
+
+        function printBracketClasses(classes, o) {
             const pz = document.getElementById('printZone');
-            const r1Matches = b.rounds[0].matches;
-            const matchesPerPage = 16; // 32 slots per page (matching FIX BAGAN KHEVALINDO 3 OPEN.pdf)
-            const totalPages = Math.ceil(r1Matches.length / matchesPerPage);
-            const printedAt = new Date().toLocaleString('id-ID');
-            const maxMainCols = Math.min(b.rounds.length, 4);
+            const venueText = o.venueMode === 'none' ? '' : (o.venueMode === 'custom' ? o.venueCustom : (getDefaultVenueName() || ''));
+            const websiteText = (tournamentMeta.website || '').trim();
+            const customFooter = ((tournamentMeta.refereeName || '').trim() || (tournamentMeta.pdfFooterNote || '').trim()) && o.footer !== 'none';
 
-            let html = '';
-            for (let p = 0; p < totalPages; p++) {
-                const startM = p * matchesPerPage;
-                const endM = Math.min(startM + matchesPerPage, r1Matches.length);
-                html += `<div class="ts-print-page">
-                    <div style="display:flex; justify-content:space-between; border-bottom:1.5px solid #000; padding-bottom:5px; margin-bottom:6px;">
-                        <div>
-                            <div style="font-size:15px; font-weight:bold;">${escapeHtml(tournamentMeta.eventName)}</div>
-                            <div style="font-size:12px; font-weight:bold;">${escapeHtml(activeCategory)}</div>
-                        </div>
-                        <div style="font-size:9.5px; text-align:right; line-height:1.3;">
-                            <div><strong>Date:</strong> ${escapeHtml(tournamentMeta.dateRange)}</div>
-                            <div><strong>Venue:</strong> ${escapeHtml(getDefaultVenueName())}</div>
-                            <div><strong>City, Country:</strong> ${escapeHtml(tournamentMeta.city)}</div>
-                            <div><strong>Website:</strong> www.tournamentsoftware.com</div>
-                        </div>
-                    </div>
-                    <div class="ts-tree-grid">
-                        <div class="ts-tree-col" style="max-width:115px;">
-                            <div class="ts-tree-col-hdr">Club</div>`;
-                for (let i = startM; i < endM; i++) {
-                    const m = r1Matches[i];
-                    html += `<div class="ts-tree-cell">${escapeHtml(m.player1?.club || '')}</div>
-                             <div class="ts-tree-cell">${escapeHtml(m.player2?.club || '')}</div>`;
-                }
-                html += `</div>`;
+            const svgPages = [];
+            classes.forEach(cls => buildBracketSvgPages(cls, { venueText, websiteText, footer: o.footer, customFooter: !!customFooter }).forEach(svg => svgPages.push({ cls, svg })));
+            const total = svgPages.length;
+            pz.innerHTML = svgPages.map((pg, i) => {
+                const svg = pg.svg.replace(/@@PN@@/g, i + 1).replace(/@@PT@@/g, total);
+                const extra = customFooter ? getPdfOfficialFooterHtml('', `${escapeHtml(pg.cls)}`, true) : '';
+                return `<div class="ts-print-page">${svg}${extra}</div>`;
+            }).join('');
 
-                for (let rIdx = 0; rIdx < maxMainCols; rIdx++) {
-                    const step = Math.pow(2, rIdx);
-                    const rStart = Math.floor(startM / step);
-                    const rEnd = Math.ceil(endM / step);
-                    const colTitle = b.rounds[rIdx].name.replace(/\s*\(R\d+\)/i, '');
-                    html += `<div class="ts-tree-col"><div class="ts-tree-col-hdr">${escapeHtml(colTitle)}</div>`;
-                    for (let mIdx = rStart; mIdx < rEnd; mIdx++) {
-                        const m = b.rounds[rIdx].matches[mIdx];
-                        const p1Lines = m.player1 ? escapeHtml(m.player1.name).replace(/\s*\+\s*/g, '<br>') : '';
-                        const p2Lines = m.player2 ? escapeHtml(m.player2.name).replace(/\s*\+\s*/g, '<br>') : '';
-                        const nrTag = rIdx === 0 ? `<span style="color:#555; font-size:8px; margin-right:3px;">${mIdx * 2 + 1}</span>` : `<strong style="font-size:8.5px;">#${m.nr}:</strong> `;
-                        const nrTag2 = rIdx === 0 ? `<span style="color:#555; font-size:8px; margin-right:3px;">${mIdx * 2 + 2}</span>` : '';
-                        let schedSub = '';
-                        if (!m.player1?.isBye && !m.player2?.isBye && (m.oopDate || m.oopTime)) {
-                            const cB = getMatchCourtBadgeInfo(activeCategory, rIdx, mIdx);
-                            const cTxt = cB ? ` • C${cB.court}` : '';
-                            const vTxt = (m.oopVenue && m.oopVenue !== getDefaultVenueName()) ? ` (${escapeHtml(m.oopVenue)})` : '';
-                            schedSub = `<div style="font-size:7.5px; color:#444; margin-top:1px;">${escapeHtml(formatShortIndoDayDate(m.oopDate))} ${escapeHtml(m.oopTime || '')}${cTxt}${vTxt}</div>`;
-                        }
-                        html += `<div class="ts-tree-cell">${nrTag}${p1Lines}</div>
-                                 <div class="ts-tree-cell">${nrTag2}${p2Lines}${schedSub}</div>`;
-                    }
-                    html += `</div>`;
-                }
+            // Style orientasi portrait khusus cetak bagan
+            const pageStyle = document.createElement('style');
+            pageStyle.id = 'tsPortraitStyle';
+            pageStyle.textContent = '@page { size: portrait; }';
+            document.head.appendChild(pageStyle);
 
-                html += `</div>
-                    ${getPdfOfficialFooterHtml(printedAt, `Page ${p + 1}`)}
-                </div>`;
-            }
-
-            // Extra final page for Quarterfinals -> Semifinals -> Final -> Winner when > 4 rounds
-            if (b.rounds.length > 4) {
-                const startRound = 3; // Quarterfinals onwards
-                const finalMatch = b.rounds[b.rounds.length - 1].matches[0];
-                html += `<div class="ts-print-page">
-                    <div style="display:flex; justify-content:space-between; border-bottom:1.5px solid #000; padding-bottom:5px; margin-bottom:6px;">
-                        <div>
-                            <div style="font-size:15px; font-weight:bold;">${escapeHtml(tournamentMeta.eventName)}</div>
-                            <div style="font-size:12px; font-weight:bold;">${escapeHtml(activeCategory)}</div>
-                        </div>
-                        <div style="font-size:9.5px; text-align:right; line-height:1.3;">
-                            <div><strong>Date:</strong> ${escapeHtml(tournamentMeta.dateRange)}</div>
-                            <div><strong>Venue:</strong> ${escapeHtml(getDefaultVenueName())}</div>
-                            <div><strong>City, Country:</strong> ${escapeHtml(tournamentMeta.city)}</div>
-                            <div><strong>Website:</strong> www.tournamentsoftware.com</div>
-                        </div>
-                    </div>
-                    <div class="ts-tree-grid" style="min-height:420px;">`;
-                for (let rIdx = startRound; rIdx < b.rounds.length; rIdx++) {
-                    const colTitle = b.rounds[rIdx].name.replace(/\s*\([^)]+\)/g, '');
-                    html += `<div class="ts-tree-col"><div class="ts-tree-col-hdr">${escapeHtml(colTitle)}</div>`;
-                    b.rounds[rIdx].matches.forEach(m => {
-                        const p1Str = m.player1 ? escapeHtml(m.player1.name) : '';
-                        const p2Str = m.player2 ? escapeHtml(m.player2.name) : '';
-                        html += `<div class="ts-tree-cell"><strong style="font-size:8.5px;">#${m.nr}:</strong> ${p1Str}</div>
-                                 <div class="ts-tree-cell">${p2Str}</div>`;
-                    });
-                    html += `</div>`;
-                }
-                html += `<div class="ts-tree-col"><div class="ts-tree-col-hdr">Winner</div>
-                            <div class="ts-tree-cell" style="font-weight:bold; font-size:10px;">${finalMatch?.winner ? escapeHtml(finalMatch.winner.name) : ''}</div>
-                         </div>
-                    </div>
-                    ${getPdfOfficialFooterHtml(printedAt, `Page ${totalPages + 1}`)}
-                </div>`;
-            }
-
-            pz.innerHTML = html;
+            // Jam "Printed" diperbarui tepat saat dialog print dibuka (mengikuti jam unduh)
+            const stamp = () => {
+                const d = new Date(), pd = n => String(n).padStart(2, '0');
+                const str = `Printed: ${pd(d.getDate())}/${pd(d.getMonth() + 1)}/${d.getFullYear()} ${pd(d.getHours())}:${pd(d.getMinutes())}:${pd(d.getSeconds())}`;
+                pz.querySelectorAll('.ts-printed-time').forEach(el => { el.textContent = str; });
+            };
+            stamp();
+            const onBefore = () => stamp();
+            const onAfter = () => {
+                window.removeEventListener('beforeprint', onBefore);
+                window.removeEventListener('afterprint', onAfter);
+                pz.classList.add('hidden');
+                const st = document.getElementById('tsPortraitStyle'); if (st) st.remove();
+            };
+            window.addEventListener('beforeprint', onBefore);
+            window.addEventListener('afterprint', onAfter);
             pz.classList.remove('hidden');
             window.print();
-            pz.classList.add('hidden');
+        }
+
+        // Membuat halaman SVG (format ala tournamentsoftware) untuk satu kelas
+        function buildBracketSvgPages(cls, opt) {
+            const b = knockoutBracketData[cls];
+            const R = b.rounds.length;
+            const totalSlots = b.rounds[0].matches.length * 2;
+            const nCols = R + 1;
+            const X0 = 36, X1 = 576, NUM_X = 52, CLUB_X0 = 54, CLUB_X1 = 140;
+            const Y0 = 118, TOP_PAD = 6, SLOT_H = 21, LINE_H = 8.8, FS = 7.8;
+            const SLOTS_PER_PAGE = 32;
+            const FONT = 'Verdana, Tahoma, Arial, sans-serif';
+            const fmt = n => Number(n).toFixed(2);
+
+            const colName = (lvl) => {
+                const cnt = totalSlots / Math.pow(2, lvl);
+                if (cnt === 1) return 'Winner';
+                if (cnt === 2) return 'Final';
+                if (cnt === 4) return 'Semifinals';
+                if (cnt === 8) return 'Quarterfinals';
+                return `Round ${lvl + 1}`;
+            };
+            const nameLines = (pl) => {
+                if (!pl) return ['', ''];
+                const parts = String(pl.name || '').split('+').map(x => x.trim()).filter(Boolean);
+                if (parts.length >= 2) return [parts[0], parts.slice(1).join(' + ')];
+                return ['', parts[0] || ''];
+            };
+            const fitSize = (t, w, base = FS) => Math.max(4.8, Math.min(base, w / (Math.max(1, String(t).length) * 0.62)));
+            const txt = (x, y, str, o = {}) => {
+                if (str === '' || str === null || str === undefined) return '';
+                const fs = o.fixed ? (o.size || FS) : fitSize(str, o.w || 9999, o.size || FS);
+                return `<text${o.cls ? ` class="${o.cls}"` : ''} x="${fmt(x)}" y="${fmt(y)}" font-size="${fmt(fs)}" text-anchor="${o.anchor || 'start'}"${o.bold ? ' font-weight="bold"' : ''}${o.italic ? ' font-style="italic"' : ''}${o.fill ? ` fill="${o.fill}"` : ''}>${escapeHtml(String(str))}</text>`;
+            };
+            const ln = (x1, y1, x2, y2, w = 0.8, color = '#000') => `<line x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}" stroke="${color}" stroke-width="${w}"/>`;
+
+            const buildPage = ({ slotStart, slotEnd, levelFrom, levelTo, showClub }) => {
+                const slotsInPage = slotEnd - slotStart;
+                const bodyH = (levelFrom === 0 ? slotsInPage : SLOTS_PER_PAGE) * SLOT_H + TOP_PAD;
+                const bodyBottom = Y0 + bodyH;
+                const H = bodyBottom + (opt.footer === 'none' ? 14 : 30);
+                const nBlockCols = levelTo - levelFrom + 1;
+                const firstColX = showClub ? CLUB_X1 : X0;
+                const colW = (X1 - firstColX) / nBlockCols;
+                const colX = (lvl) => firstColX + (lvl - levelFrom) * colW;
+
+                const yMemo = {};
+                const yAt = (lvl, i) => {
+                    const key = lvl + '_' + i;
+                    if (yMemo[key] !== undefined) return yMemo[key];
+                    let y;
+                    if (lvl === levelFrom) {
+                        if (levelFrom === 0) y = Y0 + TOP_PAD + (i - slotStart + 1) * SLOT_H;
+                        else { const n = totalSlots / Math.pow(2, lvl); y = Y0 + (i + 0.5) * (bodyH / n); }
+                    } else y = (yAt(lvl - 1, 2 * i) + yAt(lvl - 1, 2 * i + 1)) / 2;
+                    yMemo[key] = y; return y;
+                };
+                const idxRange = (lvl) => {
+                    if (levelFrom === 0) return [Math.floor(slotStart / Math.pow(2, lvl)), Math.floor(slotEnd / Math.pow(2, lvl)) - 1];
+                    const n = totalSlots / Math.pow(2, lvl); return [0, n - 1];
+                };
+
+                let g = '';
+                // ---- Header ----
+                g += txt(X0, 51, tournamentMeta.eventName || '', { size: 17, bold: true, fixed: true });
+                g += txt(X0, 62, cls, { size: 9, bold: true, italic: true, fixed: true });
+                const hx = { date: 36, city: 196, venue: 316, web: 476 };
+                g += txt(hx.date, 78, 'Date', { size: 5.8, bold: true, fixed: true }) + txt(hx.date, 86.5, tournamentMeta.dateRange || '-', { size: 8, bold: true, w: 150 });
+                g += txt(hx.city, 78, 'City, Country', { size: 5.8, bold: true, fixed: true }) + txt(hx.city, 86.5, tournamentMeta.city || '-', { size: 8, bold: true, w: 112 });
+                g += txt(hx.venue, 78, 'Venue', { size: 5.8, bold: true, fixed: true }) + txt(hx.venue, 86.5, opt.venueText || '-', { size: 8, bold: true, w: 152 });
+                g += txt(hx.web, 78, 'Website', { size: 5.8, bold: true, fixed: true }) + txt(hx.web, 86.5, opt.websiteText || '-', { size: 8, bold: true, w: 100 });
+                g += ln(X0, 92, X1, 92, 1.6);
+                g += txt(X1, 101, 'Printed:', { size: 7, anchor: 'end', fixed: true, cls: 'ts-printed-time' });
+                g += ln(X0, 108, X1, 108, 1);
+                g += ln(X0, Y0, X1, Y0, 0.8);
+                if (showClub) g += txt((CLUB_X0 + CLUB_X1) / 2, 115, 'Club', { size: 8, anchor: 'middle', fixed: true });
+                for (let l = levelFrom; l <= levelTo; l++) g += txt(colX(l) + colW / 2, 115, colName(l), { size: 8, anchor: 'middle', fixed: true });
+                if (showClub) { g += ln(CLUB_X0, Y0, CLUB_X0, bodyBottom, 0.8); g += ln(CLUB_X1, Y0, CLUB_X1, bodyBottom, 0.8); }
+
+                // ---- Isi ----
+                for (let l = levelFrom; l <= levelTo; l++) {
+                    const [iFrom, iTo] = idxRange(l);
+                    const xl = colX(l), xr = xl + colW;
+                    for (let i = iFrom; i <= iTo; i++) {
+                        const y = yAt(l, i);
+                        if (l === 0 && showClub) g += ln(X0, y, xl, y, 0.5, '#8a8a8a'); // garis baris di kolom nomor & Club
+                        g += ln(xl, y, xr, y);
+                        if (l === 0) {
+                            const m = b.rounds[0].matches[Math.floor(i / 2)];
+                            const pl = (i % 2 === 0) ? m.player1 : m.player2;
+                            const [n1, n2] = nameLines(pl);
+                            const yb2 = y - 3.6, yb1 = yb2 - LINE_H;
+                            g += txt(NUM_X, yb2, i + 1, { size: 7.5, anchor: 'end', fixed: true });
+                            g += txt(xl + 3, yb1, n1, { w: colW - 8 }) + txt(xl + 3, yb2, n2, { w: colW - 8 });
+                            if (showClub && pl && !pl.isBye && pl.club) {
+                                const cx = (CLUB_X0 + CLUB_X1) / 2;
+                                if (n1) g += txt(cx, yb1, pl.club, { anchor: 'middle', w: CLUB_X1 - CLUB_X0 - 6 });
+                                g += txt(cx, yb2, pl.club, { anchor: 'middle', w: CLUB_X1 - CLUB_X0 - 6 });
+                            }
+                        } else {
+                            const m = b.rounds[l - 1]?.matches[i];
+                            if (!m) continue;
+                            if (l - 1 >= levelFrom) g += ln(xl, yAt(l - 1, 2 * i), xl, yAt(l - 1, 2 * i + 1));
+                            const [w1, w2] = nameLines(m.winner);
+                            g += txt(xl + 3, y - 3.6 - LINE_H, w1, { w: colW - 8 }) + txt(xl + 3, y - 3.6, w2, { w: colW - 8 });
+                            g += txt(xl + 3, y + 8.5, `#${m.nr}:`, { size: 7, fixed: true });
+                        }
+                    }
+                }
+                if (levelTo < R) {
+                    const [iFrom, iTo] = idxRange(levelTo);
+                    const xr = colX(levelTo) + colW;
+                    for (let i = iFrom; i + 1 <= iTo; i += 2) g += ln(xr, yAt(levelTo, i), xr, yAt(levelTo, i + 1));
+                }
+                // ---- Footer ----
+                if (opt.footer !== 'none') {
+                    const fy = bodyBottom + 10;
+                    if (!opt.customFooter || opt.footer === 'line') g += ln(X0, fy, X1, fy, 1);
+                    if (opt.footer === 'text') {
+                        g += txt(X0, fy + 11, `${tournamentMeta.eventName || ''} • ${cls}`, { size: 7, fixed: true, fill: '#333' });
+                        g += txt(X1, fy + 11, 'Halaman @@PN@@ / @@PT@@', { size: 7, anchor: 'end', fixed: true, fill: '#333' });
+                    }
+                }
+                return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 612 ${fmt(H)}" style="width:100%;height:auto;max-height:250mm;display:block;" font-family="${FONT}" fill="#000">${g}</svg>`;
+            };
+
+            const pages = [];
+            if (nCols <= 5) {
+                pages.push(buildPage({ slotStart: 0, slotEnd: totalSlots, levelFrom: 0, levelTo: R, showClub: true }));
+            } else {
+                for (let s0 = 0; s0 < totalSlots; s0 += SLOTS_PER_PAGE) {
+                    pages.push(buildPage({ slotStart: s0, slotEnd: Math.min(s0 + SLOTS_PER_PAGE, totalSlots), levelFrom: 0, levelTo: 3, showClub: true }));
+                }
+                pages.push(buildPage({ slotStart: 0, slotEnd: totalSlots, levelFrom: 3, levelTo: R, showClub: false }));
+            }
+            return pages;
         }
 
         function exportRoundControlSheet() {
@@ -3018,7 +3433,8 @@
                 const b = knockoutBracketData[cls]; if (!b) return;
                 b.rounds.forEach((r, rIdx) => r.matches.forEach((m, mIdx) => {
                     if (m.player1?.isBye || m.player2?.isBye) return;
-                    if (selectedDate && m.oopDate && m.oopDate !== selectedDate) return;
+                    if (!m.oopTime || !/^\d{2}:\d{2}$/.test(m.oopTime)) return;
+                    if (selectedDate && m.oopDate !== selectedDate) return;
                     combinedMatches.push({ cls, rIdx, mIdx, match: m, t1Label: getMatchParticipantLabel(b, rIdx, mIdx, 1), t2Label: getMatchParticipantLabel(b, rIdx, mIdx, 2) });
                 }));
             });
@@ -3053,27 +3469,6 @@
             return 'TBD';
         }
 
-        function getOOPPdfDownloadFilename(selectedDate) {
-            let dateTag = 'Semua_Tanggal';
-            if (selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) {
-                const [y, m, d] = selectedDate.split('-');
-                dateTag = `${d}-${m}-${y}`;
-            } else if (selectedDate) {
-                dateTag = String(selectedDate).trim().replace(/[^a-zA-Z0-9_-]+/g, '_');
-            }
-            const baseName = `OOP_${dateTag}`;
-            let historyMap = {};
-            try {
-                historyMap = JSON.parse(safeGetLocal('satset_oop_pdf_dl_counts_v1', '{}')) || {};
-            } catch (e) {
-                historyMap = {};
-            }
-            const prevCount = parseInt(historyMap[baseName] || '0', 10) || 0;
-            historyMap[baseName] = prevCount + 1;
-            safeSetLocal('satset_oop_pdf_dl_counts_v1', JSON.stringify(historyMap));
-            return prevCount === 0 ? baseName : `${baseName}_${prevCount}`;
-        }
-
         function printOOPSchedule() {
             const selectedDate = document.getElementById('oopFilterDate').value;
             const checkedClasses = Array.from(document.querySelectorAll('.oop-class-chk:checked')).map(cb => cb.value);
@@ -3082,7 +3477,8 @@
                 const b = knockoutBracketData[cls]; if (!b) return;
                 b.rounds.forEach((r, rIdx) => r.matches.forEach((m, mIdx) => {
                     if (m.player1?.isBye || m.player2?.isBye) return;
-                    if (selectedDate && m.oopDate && m.oopDate !== selectedDate) return;
+                    if (!m.oopTime || !/^\d{2}:\d{2}$/.test(m.oopTime)) return;
+                    if (selectedDate && m.oopDate !== selectedDate) return;
                     list.push({
                         cls,
                         match: m,
@@ -3096,26 +3492,8 @@
                 const timeCell = selectedDate
                     ? `<strong>${escapeHtml(i.match.oopTime || '-')}</strong>`
                     : `${i.match.oopDate ? escapeHtml(formatShortIndoDayDate(i.match.oopDate)) + '<br>' : ''}<strong>${escapeHtml(i.match.oopTime || '-')}</strong>`;
-                return `<tr><td>${timeCell}</td><td>${escapeHtml(i.cls)}</td><td><strong>#${i.match.nr}</strong></td><td>${escapeHtml(i.match.roundLabel || '-')}</td><td>${i.t1}</td><td>${i.t2}</td></tr>`;
+                return `<tr><td>${timeCell}</td><td>${escapeHtml(i.cls)}</td><td><strong>#${i.match.nr}</strong></td><td>${escapeHtml(i.match.roundLabel)}</td><td>${i.t1}</td><td>${i.t2}</td></tr>`;
             }).join('');
-
-            const refName = (tournamentMeta.refereeName || '').trim();
-            const footNote = (tournamentMeta.pdfFooterNote || '').trim();
-            const oopFooterHtml = (refName || footNote) ? `
-                <div style="margin-top:8px; border-top:1.5px solid #000; padding-top:5px; font-size:8.5px; color:#111;">
-                    <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px;">
-                        <div style="max-width:65%; line-height:1.35;">
-                            ${footNote ? `<strong>Catatan Resmi Panitia:</strong> <em>${escapeHtml(footNote)}</em>` : ''}
-                        </div>
-                        ${refName ? `
-                        <div style="text-align:center; min-width:170px;">
-                            <div style="font-size:8px; color:#444;">Referee / Koordinator Pertandingan</div>
-                            <div style="height:26px;"></div>
-                            <div style="border-top:1px solid #000; padding-top:2px; font-weight:bold;">${escapeHtml(refName)}</div>
-                        </div>` : ''}
-                    </div>
-                </div>` : '';
-
             const pz = document.getElementById('printZone');
             pz.innerHTML = `<div style="font-family: Arial, sans-serif; color: #000; padding: 8px;">
                 <div style="display:flex; justify-content:space-between; border-bottom:2px solid #000; padding-bottom:6px; margin-bottom:10px;">
@@ -3125,29 +3503,35 @@
                     </div>
                     <div style="text-align:right; font-size:10px; line-height:1.3;">
                         <div><strong>Venue:</strong> ${escapeHtml(getDefaultVenueName())}</div>
-                        <div><strong>City, Country:</strong> ${escapeHtml(tournamentMeta.city)}</div>
+                            <div><strong>City, Country:</strong> ${escapeHtml(tournamentMeta.city)}</div>
                     </div>
                 </div>
                 <table class="pbsi-print">
-                    <thead><tr><th style="width:${selectedDate ? '65px' : '105px'};">${selectedDate ? 'Time' : 'Day & Time'}</th><th style="width:110px;">Kategori</th><th style="width:52px;">Nr</th><th style="width:85px;">Round</th><th>Team 1</th><th>Team 2</th></tr></thead>
+                    <thead><tr><th style="width:${selectedDate ? '65px' : '105px'};">${selectedDate ? 'Time' : 'Day & Time'}</th><th style="width:105px;">Kategori</th><th style="width:45px;">Nr</th><th style="width:55px;">Round</th><th>Team 1</th><th>Team 2</th></tr></thead>
                     <tbody>${rowsHtml || '<tr><td colspan="6">Belum ada jadwal.</td></tr>'}</tbody>
                 </table>
-                ${oopFooterHtml}
+                ${getPdfOfficialFooterHtml(new Date().toLocaleString('id-ID'), `${escapeHtml(tournamentMeta.city)} • Order of Play`, true)}
             </div>`;
-
             const prevTitle = document.title;
-            const downloadFilename = getOOPPdfDownloadFilename(selectedDate);
-            document.title = downloadFilename;
-            const restoreTitle = () => {
-                document.title = prevTitle;
-                window.removeEventListener('afterprint', restoreTitle);
-            };
+            document.title = getNextOOPPdfFileName(selectedDate);
+            const restoreTitle = () => { document.title = prevTitle; pz.classList.add('hidden'); window.removeEventListener('afterprint', restoreTitle); };
             window.addEventListener('afterprint', restoreTitle);
+            pz.classList.remove('hidden'); window.print();
+        }
 
-            pz.classList.remove('hidden');
-            window.print();
-            pz.classList.add('hidden');
-            setTimeout(restoreTitle, 1000);
+        // Nama file PDF OOP: OOP_Tanggal (unduhan ke-2 dst: OOP_Tanggal_2, OOP_Tanggal_3, ...)
+        function getNextOOPPdfFileName(selectedDate) {
+            let datePart = 'Semua_Tanggal';
+            if (selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) {
+                const [y, mo, d] = selectedDate.split('-');
+                datePart = `${d}-${mo}-${y}`;
+            }
+            let counts = {};
+            try { counts = JSON.parse(safeGetLocal('satset_oop_pdf_counts', '{}')) || {}; } catch (e) { counts = {}; }
+            const n = (parseInt(counts[datePart]) || 0) + 1;
+            counts[datePart] = n;
+            safeSetLocal('satset_oop_pdf_counts', JSON.stringify(counts));
+            return n === 1 ? `OOP_${datePart}` : `OOP_${datePart}_${n}`;
         }
 
         function updateModalDayPreview() {
@@ -3414,6 +3798,11 @@
             populateStaticTimeDropdowns(initHH, initMM, usedMap);
             validateModalTimeConflict(usedMap);
 
+            const p1Edit = document.getElementById('modal-p1-edit'), p2Edit = document.getElementById('modal-p2-edit');
+            if (p1Edit) { p1Edit.value = (match.player1 && !match.player1.isBye) ? match.player1.name : ''; p1Edit.disabled = !match.player1 || !!match.player1.isBye; }
+            if (p2Edit) { p2Edit.value = (match.player2 && !match.player2.isBye) ? match.player2.name : ''; p2Edit.disabled = !match.player2 || !!match.player2.isBye; }
+            const shuttleInp = document.getElementById('modal-shuttlecock');
+            if (shuttleInp) shuttleInp.value = (match.shuttlecock !== undefined && match.shuttlecock !== null && match.shuttlecock !== '') ? match.shuttlecock : '';
             document.getElementById('modal-umpire').value = match.umpire || '';
             const lm = Array.isArray(match.linesmen) ? match.linesmen : ['', '', '', ''];
             document.getElementById('modal-linesman-1').value = lm[0] || '';
@@ -3456,6 +3845,68 @@
             modeSel.value = detectedMode;
             document.getElementById('scoreModal').classList.remove('hidden');
         }
+        // ---- Edit nama pemain manual (Kontrol Partai) ----
+        function renameParticipantEverywhere(cls, id, oldName, newName) {
+            const splitPair = (o) => {
+                if (o && typeof o === 'object' && newName.includes('+') && ('player1' in o || 'player2' in o)) {
+                    const parts = newName.split('+').map(x => x.trim()).filter(Boolean);
+                    if (parts.length >= 2) { o.player1 = parts[0]; o.player2 = parts.slice(1).join(' + '); }
+                }
+            };
+            const b = knockoutBracketData[cls];
+            if (b && Array.isArray(b.rounds)) {
+                b.rounds.forEach(r => r.matches.forEach(m => {
+                    [m.player1, m.player2, m.winner].forEach(o => { if (o && o.id === id) { o.name = newName; splitPair(o); } });
+                }));
+            }
+            (participantsData[cls] || []).forEach(pp => { if (pp.id === id) { pp.name = newName; splitPair(pp); } });
+            (completedMatchesResults || []).forEach(r => {
+                if (r.className !== cls || !oldName) return;
+                ['team1', 'team2', 'winner'].forEach(k => {
+                    if (typeof r[k] === 'string' && r[k].startsWith(oldName)) r[k] = newName + r[k].slice(oldName.length);
+                });
+            });
+        }
+        function applyModalPlayerNameEdits(cls, match) {
+            let changed = false;
+            [1, 2].forEach(k => {
+                const inp = document.getElementById(`modal-p${k}-edit`);
+                const pl = match['player' + k];
+                if (!inp || !pl || pl.isBye || inp.disabled) return;
+                const newName = inp.value.trim();
+                if (!newName || newName === pl.name) return;
+                renameParticipantEverywhere(cls, pl.id, pl.name, newName);
+                changed = true;
+            });
+            return changed;
+        }
+        function saveModalPlayerNames() {
+            if (!activeMatchRef) return;
+            const { cls, rIdx, mIdx } = activeMatchRef;
+            const match = knockoutBracketData[cls].rounds[rIdx].matches[mIdx];
+            const changed = applyModalPlayerNameEdits(cls, match);
+            if (!changed) return alert('Tidak ada perubahan nama.');
+            document.getElementById('modal-p1-name').innerText = match.player1 ? `${match.player1.name} (${match.player1.club || '-'})` : 'TBD';
+            document.getElementById('modal-p2-name').innerText = match.player2 ? `${match.player2.name} (${match.player2.club || '-'})` : 'TBD';
+            saveAllToStorage(); renderKnockoutBracket(); renderOOPTable(); renderLiveReport();
+            if (typeof renderParticipants === 'function') renderParticipants();
+            renderMatchDurationAuditLog();
+            syncLiveStateToSheets(); syncClassToSheets(cls);
+            alert('Nama pemain berhasil diperbarui.');
+        }
+        function readModalShuttlecock() {
+            const v = document.getElementById('modal-shuttlecock')?.value;
+            if (v === undefined || v === '') return null;
+            const n = parseInt(v, 10);
+            return isNaN(n) || n < 0 ? null : n;
+        }
+        function applyModalShuttlecock(cls, match) {
+            match.shuttlecock = readModalShuttlecock();
+            const rid = `${cls}_M${match.nr}`;
+            const res = (completedMatchesResults || []).find(r => r.resultId === rid);
+            if (res) res.shuttlecock = match.shuttlecock;
+        }
+
         function closeScoreModal() { document.getElementById('scoreModal').classList.add('hidden'); }
 
         function saveMatchScheduleAndCourt() {
@@ -3468,6 +3919,8 @@
             }
             const { cls, rIdx, mIdx } = activeMatchRef;
             const match = knockoutBracketData[cls].rounds[rIdx].matches[mIdx];
+            applyModalPlayerNameEdits(cls, match);
+            applyModalShuttlecock(cls, match);
             match.oopDate = document.getElementById('modal-oop-date').value;
             match.oopTime = document.getElementById('modal-oop-time').value;
             match.oopVenue = document.getElementById('modal-oop-venue')?.value || getDefaultVenueName();
@@ -3538,6 +3991,8 @@
             const match = knockoutBracketData[cls]?.rounds[rIdx]?.matches[mIdx];
             if (!match) return;
             if (!match.player1 || !match.player2) return alert('Kedua pasangan harus terisi terlebih dahulu!');
+            applyModalPlayerNameEdits(cls, match);
+            applyModalShuttlecock(cls, match);
 
             // Simpan angka skor sementara tanpa menetapkan pemenang atau menyelesaikan pertandingan.
             match.s1_p1 = parseInt(document.getElementById('s1-p1').value) || 0;
@@ -3567,6 +4022,8 @@
             const b = knockoutBracketData[cls];
             const match = b.rounds[rIdx].matches[mIdx];
             if (!match.player1 || !match.player2) return alert('Kedua pasangan harus terisi terlebih dahulu!');
+            applyModalPlayerNameEdits(cls, match);
+            applyModalShuttlecock(cls, match);
 
             match.umpire = document.getElementById('modal-umpire').value.trim() || match.umpire || '';
             match.linesmen = [
@@ -3619,7 +4076,8 @@
                 startedTime: match.startedTimeStr || '-',
                 finishedTime: finishedTimeStr,
                 durationMinutes,
-                durationLabel
+                durationLabel,
+                shuttlecock: (match.shuttlecock !== undefined && match.shuttlecock !== null) ? match.shuttlecock : null
             };
             const existingIdx = completedMatchesResults.findIndex(r => r.resultId === resultId);
             if (existingIdx >= 0) completedMatchesResults[existingIdx] = resultEntry;
@@ -3765,35 +4223,65 @@
                     renderMatchDurationAuditLog();
         }
 
+        function getFilteredAuditResults() {
+            const list = completedMatchesResults || [];
+            const q = (document.getElementById('matchAuditSearch')?.value || '').trim().toLowerCase();
+            if (!q) return list;
+            return list.filter(r => [r.className, r.matchNr, r.team1, r.team2, r.startedTime, r.finishedTime, r.durationLabel, r.shuttlecock, r.score, r.winner]
+                .map(v => String(v === null || v === undefined ? '' : v).toLowerCase()).join(' ').includes(q));
+        }
+
         function renderMatchDurationAuditLog() {
             const tbody = document.getElementById('matchDurationAuditBody');
             if (!tbody) return;
             if (!completedMatchesResults || completedMatchesResults.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" class="text-center py-5 text-slate-500">Belum ada riwayat pertandingan selesai.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-slate-500">Belum ada riwayat pertandingan selesai.</td></tr>';
                 return;
             }
-            tbody.innerHTML = completedMatchesResults.map(r => `
+            const rows = getFilteredAuditResults();
+            if (rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-slate-500">Tidak ada data yang cocok dengan pencarian.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = rows.map(r => `
                 <tr class="hover:bg-slate-800/40">
                     <td class="p-2.5"><span class="accent-text font-extrabold">${escapeHtml(r.className)}</span> <span class="font-mono text-slate-400">${escapeHtml(r.matchNr)}</span></td>
                     <td class="p-2.5 text-slate-200">${escapeHtml(r.team1)} <span class="text-slate-500">vs</span> ${escapeHtml(r.team2)}</td>
                     <td class="p-2.5 font-mono text-slate-300">${escapeHtml(r.startedTime || '-')}</td>
                     <td class="p-2.5 font-mono text-slate-300">${escapeHtml(r.finishedTime || '-')}</td>
                     <td class="p-2.5"><span class="bg-sky-500/15 text-sky-300 border border-sky-500/30 px-2 py-0.5 rounded font-mono font-bold text-[11px]">${escapeHtml(r.durationLabel || '-')}</span></td>
+                    <td class="p-2.5 font-mono text-slate-300">${(r.shuttlecock !== undefined && r.shuttlecock !== null && r.shuttlecock !== '') ? escapeHtml(String(r.shuttlecock)) : '-'}</td>
                     <td class="p-2.5"><span class="font-bold text-emerald-400">${escapeHtml(r.winner)}</span> <span class="font-mono text-slate-400">(${escapeHtml(r.score)})</span></td>
                 </tr>
             `).join('');
         }
 
-        function exportMatchDurationAuditCSV() {
+        function exportMatchDurationAuditExcel() {
             if (!completedMatchesResults || completedMatchesResults.length === 0) return alert('Belum ada data log durasi.');
-            const rows = [['Kelas', 'No_Partai', 'Team_1', 'Team_2', 'Mulai', 'Selesai', 'Durasi', 'Skor', 'Pemenang']];
-            completedMatchesResults.forEach(r => {
-                rows.push([r.className, r.matchNr, r.team1, r.team2, r.startedTime || '-', r.finishedTime || '-', r.durationLabel || '-', r.score, r.winner].map(v => `"${String(v || '').replace(/"/g, '""')}"`));
-            });
-            const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const list = getFilteredAuditResults();
+            if (list.length === 0) return alert('Tidak ada data yang cocok dengan pencarian.');
+            const header = ['Kelas', 'No Partai', 'Team 1', 'Team 2', 'Mulai', 'Selesai', 'Durasi', 'Shuttlecock', 'Skor', 'Pemenang'];
+            const data = list.map(r => [
+                r.className || '', r.matchNr || '', r.team1 || '', r.team2 || '', r.startedTime || '-', r.finishedTime || '-', r.durationLabel || '-',
+                (r.shuttlecock !== undefined && r.shuttlecock !== null && r.shuttlecock !== '') ? Number(r.shuttlecock) : '-',
+                r.score || '', r.winner || ''
+            ]);
+            const fileBase = `AUDIT_DURASI_PERTANDINGAN_${new Date().toISOString().slice(0, 10)}`;
+            if (typeof XLSX !== 'undefined') {
+                const ws = XLSX.utils.aoa_to_sheet([header, ...data]);
+                ws['!cols'] = [14, 10, 34, 34, 9, 9, 10, 12, 18, 34].map(w => ({ wch: w }));
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Audit Durasi');
+                XLSX.writeFile(wb, `${fileBase}.xlsx`);
+                return;
+            }
+            // Cadangan jika library Excel gagal dimuat (offline): file .xls berbasis tabel
+            const esc = (v) => escapeHtml(String(v));
+            const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body><table border="1"><thead><tr>${header.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`;
+            const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = `AUDIT_DURASI_PERTANDINGAN_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.download = `${fileBase}.xls`;
             a.click();
         }
 
@@ -4096,7 +4584,8 @@
                 { key: 'club',     title: 'Asal Klub / PB', hint: 'Otomatis INDEPENDENT jika dimatikan' },
                 { key: 'whatsapp', title: 'Nomor WhatsApp Aktif', hint: 'Kontak konfirmasi peserta' },
                 { key: 'seed',     title: 'Nomor Unggulan / Seed', hint: 'Input seed di form Admin' },
-                { key: 'photo',    title: 'Upload Bukti Bayar / Foto', hint: 'Lampiran foto di form registrasi publik' }
+                { key: 'photo',    title: 'Upload Foto Atlet / Peserta', hint: 'Foto peserta di form registrasi publik' },
+                { key: 'paymentProof', title: 'Upload Bukti Pembayaran', hint: 'Bukti transfer di form registrasi publik' }
             ];
             box.innerHTML = items.map(it => {
                 const st = cfg[it.key];
@@ -5280,15 +5769,30 @@
             return items;
         }
 
+        // Samakan semua dropdown court di modal Panggil Atlet dengan jumlah court aktif
+        function syncCallCourtDropdownsToCount() {
+            const woSel = document.getElementById('callDeskWoCourt');
+            if (woSel) {
+                const prev = woSel.value;
+                let o = '';
+                for (let c = 1; c <= courtCount; c++) o += `<option value="${c}">Lapangan ${c}</option>`;
+                woSel.innerHTML = o;
+                if (prev && parseInt(prev) <= courtCount) woSel.value = prev;
+            }
+        }
+
         function populateManualCallDropdowns() {
             const courtSel = document.getElementById('callManualCourtSelect');
             if (courtSel) {
                 let opts = '';
-                for (let c = 1; c <= 12; c++) {
+                const prevManualCourt = courtSel.value;
+                for (let c = 1; c <= courtCount; c++) {
                     opts += `<option value="${c}">Lapangan ${c} (Court ${c})</option>`;
                 }
                 courtSel.innerHTML = opts;
+                if (prevManualCourt && parseInt(prevManualCourt) <= courtCount) courtSel.value = prevManualCourt;
             }
+            syncCallCourtDropdownsToCount();
 
             const clsSel = document.getElementById('callManualClassSelect');
             if (clsSel) {
@@ -5596,7 +6100,7 @@
             saveAllToStorage();
         }
 
-        function getPdfOfficialFooterHtml(printedAtStr, rightTagStr) {
+        function getPdfOfficialFooterHtml(printedAtStr, rightTagStr, hidePrinted = false) {
             const refName = (tournamentMeta.refereeName || '').trim();
             const footNote = (tournamentMeta.pdfFooterNote || '').trim();
             const hasCustomBlock = Boolean(refName || footNote);
@@ -5615,7 +6119,7 @@
                         </div>` : ''}
                     </div>` : ''}
                     <div style="display:flex; justify-content:space-between; font-size:8px; color:#444; border-top:1px solid #bbb; padding-top:3px;">
-                        <span>Printed: ${escapeHtml(printedAtStr)} • Sistem Skor: ${escapeHtml(getScoringRuleLabel(tournamentMeta.scoringRule))}</span>
+                        <span>${hidePrinted ? '' : `Printed: ${escapeHtml(printedAtStr)} • `}Sistem Skor: ${escapeHtml(getScoringRuleLabel(tournamentMeta.scoringRule))}</span>
                         <span>${rightTagStr}</span>
                     </div>
                 </div>`;
@@ -5628,6 +6132,7 @@
             tournamentMeta.venueLocation = vList[0];
             tournamentMeta.city = document.getElementById('setCity').value.trim();
             tournamentMeta.dateRange = document.getElementById('setDateRange').value.trim();
+            tournamentMeta.website = document.getElementById('setWebsite')?.value.trim() || '';
             tournamentMeta.scriptUrl = document.getElementById('scriptUrl').value.trim();
             tournamentMeta.customPublicUrl = document.getElementById('setCustomPublicUrl')?.value.trim() || '';
             tournamentMeta.regOpen = document.getElementById('setRegOpen')?.value || 'OPEN';
@@ -5636,13 +6141,8 @@
             tournamentMeta.handbookUrl = document.getElementById('setHandbookUrl')?.value.trim() || '';
             tournamentMeta.regFieldsConfig = collectRegFieldsConfigFromUI();
             applyRegFieldsConfigToAdminDOM();
-            if (isDeveloperUnlocked) {
-                tournamentMeta.agencyConfig = {
-                    name: document.getElementById('setAgencyName')?.value.trim() || 'SATSET TECH',
-                    url: document.getElementById('setAgencyUrl')?.value.trim() || '',
-                    wa: document.getElementById('setAgencyWa')?.value.trim() || ''
-                };
-            } else if (!tournamentMeta.agencyConfig) {
+            // Branding agensi (kartu 7) dikelola SATSET TECH lewat Control Center: tidak dibaca dari kolom input
+            if (!tournamentMeta.agencyConfig) {
                 tournamentMeta.agencyConfig = { name: 'SATSET TECH', url: '', wa: '' };
             }
             collectAndApplyLiveTheme();
@@ -5670,8 +6170,9 @@
                 tbody.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-slate-400">Memuat pendaftar online...</td></tr>';
             }
             try {
-                const res = await fetch(tournamentMeta.scriptUrl);
+                const res = await fetch(getAdminGetUrl());
                 const data = await res.json();
+                if (data.status === 'ok' && data.authenticated === false) { handleAdminAuthExpired(); return; }
                 if (data.status === 'ok') {
                     pendingRegistrations = (data.registrations || []).filter(r => r.status === 'PENDING');
                     renderPendingRegistrations();
@@ -5693,7 +6194,11 @@
             tbody.innerHTML = pendingRegistrations.map(r => `
                 <tr class="hover:bg-slate-800/40">
                     <td class="p-2.5 font-extrabold accent-text">${escapeHtml(r.className)}</td>
-                    <td class="p-2.5 font-bold text-white">${escapeHtml(r.player1)} + ${escapeHtml(r.player2)} <span class="text-[10px] text-slate-400">(${escapeHtml(r.pairType || 'MD')})</span></td>
+                    <td class="p-2.5 font-bold text-white">${escapeHtml(r.player1)} + ${escapeHtml(r.player2)} <span class="text-[10px] text-slate-400">(${escapeHtml(r.pairType || 'MD')})</span>
+                        <div class="mt-1 flex gap-3 text-[10px] font-bold">
+                            ${r.photoData ? `<button type="button" onclick="viewRegImage('${escapeHtml(r.regId)}','photo')" class="accent-text underline">Foto</button>` : ''}
+                            ${r.paymentProofData ? `<button type="button" onclick="viewRegImage('${escapeHtml(r.regId)}','proof')" class="text-amber-300 underline">Bukti Bayar</button>` : '<span class="text-slate-600 font-normal">Tanpa bukti bayar</span>'}
+                        </div></td>
                     <td class="p-2.5 text-slate-300 font-semibold">${escapeHtml(r.club)}</td>
                     <td class="p-2.5 font-mono text-slate-400">${escapeHtml(r.whatsapp || '-')}</td>
                     <td class="p-2.5 text-right space-x-1">
@@ -5704,11 +6209,29 @@
             `).join('');
         }
 
+        // Tampilkan foto / bukti bayar pendaftar dalam jendela (data URL tidak bisa dibuka di tab baru)
+        function viewRegImage(regId, kind) {
+            const reg = pendingRegistrations.find(x => x.regId === regId);
+            if (!reg) return;
+            const src = kind === 'proof' ? reg.paymentProofData : reg.photoData;
+            if (!src) return;
+            const old = document.getElementById('regImageViewer'); if (old) old.remove();
+            const ov = document.createElement('div');
+            ov.id = 'regImageViewer';
+            ov.className = 'fixed inset-0 bg-slate-950/95 z-[70] flex flex-col items-center justify-center p-4';
+            ov.onclick = () => ov.remove();
+            ov.innerHTML = `<p class="text-xs font-bold text-slate-300 mb-3">${kind === 'proof' ? 'Bukti Pembayaran' : 'Foto Peserta'} • ${escapeHtml(reg.player1)}${reg.player2 ? ' + ' + escapeHtml(reg.player2) : ''} (klik di mana saja untuk menutup)</p><img src="${escapeHtml(src)}" alt="Lampiran" class="max-w-full max-h-[80vh] rounded-xl border border-slate-700 object-contain bg-white">`;
+            document.body.appendChild(ov);
+        }
+
         function approveRegistration(regId) {
             const reg = pendingRegistrations.find(x => x.regId === regId);
             if (!reg) return;
-            const proofHtml = reg.photoData
-                ? `<a href="${escapeHtml(reg.photoData)}" target="_blank" rel="noopener" class="accent-text underline">Lihat Bukti Transfer</a>`
+            const photoHtml = reg.photoData
+                ? `<button type="button" onclick="viewRegImage('${escapeHtml(reg.regId)}','photo')" class="accent-text underline">Lihat Foto Peserta</button>`
+                : '<span class="text-slate-400">Tidak dilampirkan</span>';
+            const proofHtml = reg.paymentProofData
+                ? `<button type="button" onclick="viewRegImage('${escapeHtml(reg.regId)}','proof')" class="accent-text underline">Lihat Bukti Transfer</button>`
                 : '<span class="text-slate-400">Tidak dilampirkan</span>';
 
             openParticipantConfirmModal({
@@ -5722,6 +6245,7 @@
                     { label: 'Klub / PB', value: reg.club || 'INDEPENDENT' },
                     { label: 'Kategori', value: reg.pairType || 'MD' },
                     { label: 'No. WhatsApp', value: reg.whatsapp || '-' },
+                    { label: 'Foto Peserta', html: photoHtml },
                     { label: 'Bukti Pembayaran', html: proofHtml }
                 ],
                 action: { type: 'APPROVE_REG', regId: regId }
@@ -5758,7 +6282,7 @@
             await syncClassToSheets(targetClass);
             if (tournamentMeta.scriptUrl) {
                 try {
-                    await fetch(tournamentMeta.scriptUrl, { method: 'POST', body: JSON.stringify({ action: 'updateRegistrationStatus', regId: regId, status: 'APPROVED' }) });
+                    await fetch(tournamentMeta.scriptUrl, { method: 'POST', body: JSON.stringify({ token: getAdminToken(), action: 'updateRegistrationStatus', regId: regId, status: 'APPROVED' }) });
                 } catch (e) {}
             }
         }
@@ -5769,7 +6293,7 @@
             renderPendingRegistrations();
             if (tournamentMeta.scriptUrl) {
                 try {
-                    await fetch(tournamentMeta.scriptUrl, { method: 'POST', body: JSON.stringify({ action: 'updateRegistrationStatus', regId: regId, status: 'REJECTED' }) });
+                    await fetch(tournamentMeta.scriptUrl, { method: 'POST', body: JSON.stringify({ token: getAdminToken(), action: 'updateRegistrationStatus', regId: regId, status: 'REJECTED' }) });
                 } catch (e) {}
             }
         }
@@ -6195,62 +6719,6 @@
         }
 
         // Clean Reset Wizard for New Tournament
-        let isDeveloperUnlocked = false;
-        function promptDeveloperUnlock() {
-            if (isDeveloperUnlocked) {
-                isDeveloperUnlocked = false;
-                applyDeveloperLockState(false);
-                return;
-            }
-            const modal = document.getElementById('devPinModal');
-            const inp = document.getElementById('devPinInput');
-            const err = document.getElementById('devPinError');
-            if (err) err.classList.add('hidden');
-            if (inp) inp.value = '';
-            if (modal) {
-                modal.classList.remove('hidden');
-                setTimeout(() => { if (inp) inp.focus(); }, 60);
-            }
-        }
-
-        function closeDevPinModal() {
-            const modal = document.getElementById('devPinModal');
-            if (modal) modal.classList.add('hidden');
-        }
-
-        function submitDevPinUnlock() {
-            const inp = document.getElementById('devPinInput');
-            const err = document.getElementById('devPinError');
-            const val = (inp ? inp.value : '').trim();
-            if (val === DEVELOPER_OWNER_PIN) {
-                isDeveloperUnlocked = true;
-                applyDeveloperLockState(true);
-                closeDevPinModal();
-            } else {
-                if (err) err.classList.remove('hidden');
-                if (inp) { inp.value = ''; inp.focus(); }
-            }
-        }
-
-        function applyDeveloperLockState(unlocked) {
-            const box = document.getElementById('developerLockedInputs');
-            const btn = document.getElementById('btnToggleDeveloperLock');
-            ['setAgencyName', 'setAgencyUrl', 'setAgencyWa'].forEach(id => {
-                const el = document.getElementById(id);
-                if (el) el.disabled = !unlocked;
-            });
-            if (box) {
-                box.classList.toggle('opacity-60', !unlocked);
-                box.classList.toggle('pointer-events-none', !unlocked);
-                box.classList.toggle('select-none', !unlocked);
-            }
-            if (btn) {
-                btn.innerHTML = unlocked
-                    ? '<i class="ph-bold ph-lock-simple-open"></i> <span>Terbuka (Kunci)</span>'
-                    : '<i class="ph-bold ph-lock-simple"></i> <span>Terkunci</span>';
-            }
-        }
-
         async function executeNewTournamentCleanReset() {
             if (!confirm('PERINGATAN: Semua data peserta, bagan, skor, dan jadwal saat ini akan dikosongkan untuk memulai turnamen baru. Lanjutkan?')) return;
             classesList.forEach(c => {
@@ -6272,7 +6740,7 @@
                 try {
                     await fetch(tournamentMeta.scriptUrl, {
                         method: 'POST',
-                        body: JSON.stringify({ action: 'resetAllTournamentData' })
+                        body: JSON.stringify({ token: getAdminToken(), action: 'resetAllTournamentData' })
                     });
                 } catch (e) {}
             }
@@ -6411,24 +6879,6 @@
         </div>
     </div>
 
-    <!-- MODAL PIN DEVELOPER (KARTU 7) -->
-    <div id="devPinModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-[60] flex items-center justify-center hidden p-4">
-        <div class="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl" onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitDevPinUnlock(); }">
-            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h3 class="font-extrabold text-white text-sm flex items-center gap-2"><i class="ph-bold ph-shield-check text-amber-400"></i> Verifikasi PIN Developer</h3>
-                <button type="button" onclick="closeDevPinModal()" class="text-slate-400 hover:text-white"><i class="ph-bold ph-x text-lg"></i></button>
-            </div>
-            <p class="text-xs text-slate-300">Masukkan PIN Developer untuk membuka pengaturan <strong>Footer &amp; Link Landing Page</strong>.</p>
-            <div>
-                <input type="password" id="devPinInput" inputmode="numeric" maxlength="10" placeholder="Masukkan PIN Developer" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-center text-base font-mono tracking-widest text-white focus:outline-none focus:border-amber-400">
-                <p id="devPinError" class="hidden text-[11px] text-red-400 font-bold mt-1.5 text-center">PIN Developer salah! Silakan coba lagi.</p>
-            </div>
-            <div class="flex gap-2">
-                <button type="button" onclick="closeDevPinModal()" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl text-xs">Batal</button>
-                <button type="button" onclick="submitDevPinUnlock()" class="flex-1 bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold py-2.5 rounded-xl text-xs">Buka Kunci</button>
-            </div>
-        </div>
-    </div>
 
     
     <!-- MODAL EDIT PESAN SHARE INFO WA -->
