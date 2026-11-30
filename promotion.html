@@ -1573,7 +1573,7 @@
         // Nomor WhatsApp resmi SATSET TECH (087852416747 -> format internasional 6287852416747)
         const DEVELOPER_WA_NUMBER = "6287852416747";
         // URL Web App /exec Control Center (agar form booking tercatat sebagai Lead). Kosongkan jika belum dipakai.
-        const CC_LEAD_URL = "";
+        const CC_LEAD_URL = "https://script.google.com/macros/s/AKfycbw1HFIsQBDPdW_Tft9siCKKUOanSa1ZXsKgizUb1lb6Ynyluvk1wgPxr0_uc-1x-emW/exec";
         let selectedClasses = [];
         let simScoreA = 19;
         let simScoreB = 17;
@@ -2120,7 +2120,7 @@
         }
 
         async function syncPromotionBrandingFromCloud() {
-            let scriptEndpoint = "https://script.google.com/macros/s/AKfycbw1HFIsQBDPdW_Tft9siCKKUOanSa1ZXsKgizUb1lb6Ynyluvk1wgPxr0_uc-1x-emW/exec";
+            let scriptEndpoint = "https://script.google.com/macros/s/AKfycbwHA1tTfHdgoJi8WUE-sUj7AYYXErzlRa4ENjUtypYIhZPSoc-3ABAIcYJWtK6U1PWd/exec";
             try {
                 const rawMeta = localStorage.getItem('satset_meta_v2');
                 if (rawMeta) {
